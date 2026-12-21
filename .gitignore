@@ -1,0 +1,13 @@
+.DS_Store
+.idea/
+.vs/
+*.xcodeproj/
+*.xcworkspace/
+*.sln
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+node_modules/
+Preview/game.wasm
+__pycache__/

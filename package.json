@@ -1,0 +1,16 @@
+{
+  "name": "three-kingdoms-new-dawn",
+  "private": true,
+  "packageManager": "pnpm@9.12.3",
+  "scripts": {
+    "test": "sh Tools/test.sh",
+    "build:preview": "sh Tools/preview.sh",
+    "play": "python3 -m http.server 4173 --bind 127.0.0.1 --directory Saved/Preview",
+    "test:preview": "node Tests/preview.mjs",
+    "test:valley": "node Tests/valley.mjs",
+    "test:journey": "node Tests/journey.mjs",
+    "test:boss": "node Tests/journey.mjs && node Tests/boss.mjs"
+  },
+  "dependencies": { "three": "0.180.0" },
+  "devDependencies": { "playwright": "1.65.2" }
+}

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Three Kingdoms · New Dawn — สวนท้อ</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./garden.css">
+  <script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
+</head>
+<body>
+  <canvas id="world" aria-label="สนามฝึกสวนท้อ"></canvas>
+  <main id="hud" hidden>
+    <header>
+      <div class="seal"><span>桃</span></div>
+      <div><small>บทที่ ๑　/　รุ่งสางใต้ธงเหลือง</small><h1 id="place">สวนท้อหลังหมู่บ้าน</h1></div>
+    </header>
+    <section id="mission"><b id="task">สามใจหนึ่งคำสัตย์</b><br><span id="goal"></span><br><small id="guide"></small></section>
+    <aside id="team"></aside>
+    <section id="foe">
+      <div><b id="enemyName"></b> <span id="status"></span></div>
+      <meter id="enemyLife"></meter><meter id="guard"></meter>
+      <small id="armor"></small>
+    </section>
+    <div id="reticle" hidden></div>
+    <div id="alert"></div><div id="notice"></div>
+    <section id="link">
+      <div id="petals"><i></i><i></i><i></i></div>
+      <div><b id="oath"></b><div id="effect"></div></div>
+    </section>
+    <section id="vitals">
+      <div><strong id="general"></strong><span id="hp"></span></div>
+      <meter id="life"></meter><meter id="energy"></meter>
+      <small id="charge"></small><small id="level"></small><small id="fieldStatus"></small>
+    </section>
+    <section id="actions">
+      <div><div class="disc" id="roll">หลบ</div><kbd>Shift</kbd></div>
+      <div><div class="disc" id="secondary">Q</div><kbd id="secondaryName"></kbd></div>
+      <div><div class="disc" id="skill">E</div><kbd id="skillName"></kbd></div>
+      <div><div class="disc" id="ultimate">R</div><kbd>อัลติเมต</kbd></div>
+      <div id="mouse"><kbd>คลิกซ้าย　<span id="attack">ฟัน</span></kbd><kbd>คลิกขวา　<span id="special"></span></kbd></div>
+    </section>
+    <footer>WASD　เดิน　 ·　 คลิกกลาง　ล็อกเป้า　 ·　 1 2 3　สลับตัว　 ·　 Tab　ดูทีม　 ·　 T　เริ่มใหม่</footer>
+    <section id="inn" class="overlay" hidden>
+      <div class="book">
+        <div class="heading"><h2>โรงเตี๊ยมรับสมัคร</h2><small>ตั๋วจากเควสต์และหีบเท่านั้น　·　H ปิด</small></div>
+        <div id="purse"></div>
+        <div id="odds"><div><b>80%　อุปกรณ์ทั่วไป</b><p>กระบี่ ง้าว ทวน เกราะ จี้</p></div>
+          <div><b>17%　อุปกรณ์หายาก</b><p>กระบี่ ง้าว ทวน เกราะ จี้</p></div>
+          <div><b>3%　ขุนพล</b><p>เล่าปี่ กวนอู เตียวหุย เท่ากัน</p></div>
+        </div>
+        <p>ขุนพลซ้ำเปลี่ยนเป็นตราฝึก 10 ชิ้น　·　อุปกรณ์ใช้ชิ้นที่ดีที่สุดในประเภทนั้นเมื่อสวม</p>
+        <p>ครั้งที่ 30 รับขุนพลแน่นอน การันตีเริ่มใหม่ทุกครั้งที่ได้ขุนพล</p>
+        <div id="innButtons"><kbd>J　สุ่ม 1</kbd><kbd>K　สุ่ม 10</kbd><kbd>C　แลก 10 ตราเป็น 1 ตำรา</kbd><kbd>P　ทดลอง 10 ฟรี ไม่บันทึก</kbd></div>
+        <div id="result"></div>
+        <h3>ประวัติรับสมัคร</h3><p id="history"></p>
+      </div>
+    </section>
+    <section id="atlas" class="overlay" hidden>
+      <div class="book"><div class="heading"><h2>สองฝั่งลำน้ำ</h2><small>จุดแดงคือตำแหน่งผู้เล่น　·　M ปิด</small></div>
+        <div id="map"></div><div id="progress"></div>
+      </div>
+    </section>
+    <section id="inventory" class="overlay" hidden>
+      <div class="book"><div class="heading"><h2>อุปกรณ์และการฝึก</h2><small>I ปิด　·　B ใช้ซาลาเปา</small></div>
+        <div id="resources"></div><div id="gear"></div><p id="bagHint"></p>
+      </div>
+    </section>
+    <section id="details" hidden>
+      <div class="book">
+        <div class="heading"><h2>กองอาสาสวนท้อ</h2><small>Tab　กลับสู่สนาม</small></div>
+        <div id="roster"></div>
+        <h3>สายสัมพันธ์</h3>
+        <div id="bonds"></div>
+        <p>จุดพักอยู่หลังซ้ายของจุดเกิด กด F ที่โคมทอง　·　วงม่วงด้านหน้าซ้ายเป็นเขตคำสาป</p>
+      </div>
+    </section>
+  </main>
+  <div id="loading">กำลังเข้าสู่สวนท้อ…</div>
+  <script type="module" src="./game.js"></script>
+</body>
+</html>

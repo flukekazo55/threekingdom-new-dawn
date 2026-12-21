@@ -1,0 +1,4 @@
+Name,MaxHp,Cooldown,Damage,Stagger,Range,SecondaryCooldown,SpecialDamage,UltimateDamage
+LiuBei,100,6,22,10,3.6,14,24,36
+GuanYu,120,7,34,18,4.8,10,26,50
+ZhangFei,140,8,26,16,4,12,35,34
