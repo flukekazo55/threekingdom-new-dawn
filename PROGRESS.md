@@ -1,5 +1,11 @@
 # Three Kingdoms Endless War · 22 ธันวาคม 2026
 
+## ชุดอัปโหลด Cloudflare Pages
+
+- รัน `python3 tools/cloudflare_pages.py` จาก Web export รุ่นกวนอูมังกรหยก ได้ `build/ThreeKingdoms-Cloudflare-Pages.zip` ขนาด 11,908,939 ไบต์ มี 10 ไฟล์ที่ราก ZIP ไฟล์ใหญ่สุด 9,519,862 ไบต์ เก็บ `build/web` เดิมไว้สำหรับเล่นในเครื่อง
+- ตรวจ CRC และขนาดไฟล์ใน ZIP แล้ว คลาย gzip ได้ข้อมูลตรงกับ WASM ต้นฉบับทั้งไฟล์ ตรวจ `node --check` และเปิดชุดที่แตกจาก ZIP ผ่าน HTTP ในเครื่องด้วย Playwright บน Chromium 159 ผ่านทั้งคอมโบที่จอ 1280 × 720 และเปิดคัตซีนแล้วแตะข้ามกลับเมืองบนจอสัมผัสจำลอง 844 × 390 ไม่มีข้อผิดพลาดจากหน้าเว็บหรือคำขอไฟล์
+- ส่งเฉพาะ ZIP ตามที่ผู้ใช้เลือก ยังไม่ได้เผยแพร่หรือทดสอบบนโดเมนจริงและมือถือจริง รอบนี้ใช้ Web export ที่มีอยู่ ไม่ได้แก้เกมหรือรัน Godot และ Blender ใหม่ เมื่อโค้ดเกมเปลี่ยนให้รัน `python3 play.py --build` แล้วสร้าง ZIP ซ้ำตาม [README](README.md#อัปโหลดไป-cloudflare-pages)
+
 ## กวนอูมังกรหยกและเมืองชิงหลิว
 
 [โมเดลสามมุม](docs/screenshots/guan-yu-turnaround.png) · [ภาพในเกม](docs/screenshots/guan-yu.png) · [ฟันย้อน](docs/screenshots/guan-yu-combo.png) · [มังกรเขียว](docs/screenshots/guan-yu-ultimate.png)

@@ -18,6 +18,21 @@
 
 เมื่อโหลดเฉพาะซอร์สจาก Git ต้องใช้ [Godot 4 Standard และ Export Templates ตรงรุ่น](https://godotengine.org/download/) ในการสร้างเว็บครั้งแรก ทดสอบกับรุ่น 4.8 stable แล้ว ตัวเปิดเกมค้นจากตัวแปร `GODOT`, คำสั่ง `godot4` หรือ `godot` และตำแหน่งแอปบน Mac ตามลำดับ ตั้ง `GODOT` เป็นพาธของ executable หากติดตั้งไว้ที่อื่น
 
+## อัปโหลดไป Cloudflare Pages
+
+ใช้ `build/ThreeKingdoms-Cloudflare-Pages.zip` ได้เลยทั้งไฟล์ เมื่อแก้เกมหรือเริ่มจากซอร์สให้สร้าง ZIP ใหม่จากรากโปรเจกต์
+
+```bash
+python3 play.py --build
+python3 tools/cloudflare_pages.py
+```
+
+1. เข้า [Cloudflare Dashboard](https://dash.cloudflare.com/) ไปที่ **Workers & Pages → Create application** เลือก **Pages → Get started → Drag and drop your files**
+2. ตั้งชื่อโปรเจกต์ ลาก ZIP ข้างต้นไปวางโดยไม่ต้องแตกไฟล์ แล้วกด **Deploy site**
+3. เปิดลิงก์ `pages.dev` ที่ Cloudflare แสดง ลองกด **C** หรือแตะ **ฝึกง้าว** บนมือถือแนวนอน
+
+ชุด [Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/) มี `index.html` ที่ราก ZIP และบีบอัดเอนจินเป็น `index.wasm.bin` เพื่อให้ทุกไฟล์อยู่ใน[ขีดจำกัด 25 MiB ต่อไฟล์](https://developers.cloudflare.com/pages/platform/limits/). ใช้เบราว์เซอร์ที่รองรับ WebGL 2 และ `DecompressionStream` ตัวโหลดใน ZIP คลาย gzip เองโดยไม่ต้องตั้งค่า HTTP เพิ่ม เกมยังเล่นคนเดียวและเริ่มใหม่เมื่อโหลดหน้าเว็บซ้ำ
+
 ## ฝึกใช้ท่ากวนอู
 
 กด **T** หรือปุ่ม **ฝึกง้าว** เพื่อเลือกท่าได้ทันที ลองกด **J** สามครั้งระหว่างฟันเพื่อเล่นท่ากวาด ฟันย้อน แล้วผ่าลงต่อกัน เมื่อหยุดโจมตีจะตั้งท่าเตรียมรบชั่วครู่ก่อนพักง้าว การฝึกในเมืองและทุ่งเป็นการลองท่าทาง ยังไม่มีศัตรูหรือการคำนวณความเสียหาย
