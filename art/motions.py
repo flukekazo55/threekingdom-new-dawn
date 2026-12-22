@@ -1,0 +1,203 @@
+"""Animation poses in metres/degrees. Each grip follows the same weapon bone."""
+from math import cos, pi, radians, sin, sqrt, tau
+
+import bpy
+from mathutils import Matrix, Vector as vec
+
+REST = {}
+PARENTS = {}
+
+
+def joint(name, parent, xyz):
+    REST[name] = vec(xyz)
+    if parent:
+        PARENTS[name] = parent
+
+
+joint('root', None, (0,0,0))
+joint('pelvis','root',(0,.418,0))
+joint('spine','pelvis',(0,.486,0))
+joint('neck','spine',(0,.798,0))
+joint('head','neck',(0,.887,0))
+joint('beard','head',(0,.855,.193))
+joint('skirt','pelvis',(0,.449,0))
+joint('sash','pelvis',(.145,.445,.176))
+joint('scarf','head',(0,1.091,-.236))
+joint('pole','spine',(0,.631,.346))
+joint('tassel','pole',(.358,.496,.346))
+joint('edge','pole',(.912,.7,.346))
+joint('heel','pole',(.508,.55,.346))
+for side, s in [('L',1),('R',-1)]:
+    joint('eye.'+side,'head',(.086*s,1.039,.205))
+    joint('arm.'+side,'spine',(.285*s,.788,.006))
+    joint('forearm.'+side,'arm.'+side,(.389*s,.596,.025))
+    joint('hand.'+side,'pole',(.466*s,.426,.032))
+    joint('thigh.'+side,'pelvis',(.139*s,.397,0))
+    joint('shin.'+side,'thigh.'+side,(.173*s,.226,.025))
+    joint('foot.'+side,'shin.'+side,(.197*s,.067,0))
+
+
+def rotation(yaw=0, pitch=0, roll=0):
+    return (Matrix.Rotation(radians(yaw),4,'Y') @ Matrix.Rotation(radians(pitch),4,'X')
+            @ Matrix.Rotation(radians(roll),4,'Z'))
+
+
+def frame(origin, yaw=0, pitch=0, roll=0, offset=(0,0,0)):
+    return Matrix.Translation(origin + vec(offset)) @ rotation(yaw,pitch,roll) @ Matrix.Translation(-origin)
+
+
+def reach(a,b,at,end,uniform=False):
+    source, target = b-a, end-at
+    align = source.rotation_difference(target).to_matrix().to_4x4()
+    ratio = target.length / source.length
+    # Uniform leg scale keeps child boots flat when the stride stretches the leg.
+    stretch = Matrix.Scale(ratio, 4) if uniform else Matrix.Scale(ratio, 4, source.normalized())
+    return Matrix.Translation(at) @ align @ stretch @ Matrix.Translation(-a)
+
+
+def bend(a,b,length,hint):
+    direction = (b-a).normalized()
+    normal = hint - direction * direction.dot(hint)
+    return (a+b)*.5 + normal.normalized() * sqrt(max(.0005, length**2 - (a-b).length_squared*.25))
+
+
+# Key poses: frame, shaft elevation, pole height, torso yaw, lean, crouch, pole yaw, side shift.
+BLADE_LIMITS = ((-.677,0,0),(.508,-.081,0),(.598,-.112,0),(.671,-.114,0),
+                (.781,-.08,0),(.835,-.046,0),(.931,.128,0),(.67,.18,0))
+HOME = (34,.552,0,0,0,0,0)
+READY = (18,.514,-17,6,-.045,-4,.022)
+ACTIONS = {
+    'Idle': [(0,*HOME),(90,*HOME)],
+    'Walk': [(0,*HOME),(22,*HOME)],
+    'Run': [(0,*HOME),(15,*HOME)],
+    'Ready': [(0,*READY),(48,*READY)],
+    'Attack': [(0,*READY),(5,26,.559,43,-6,-.06,7,.03),
+               (10,4,.515,-32,10,-.065,-17,0),(14,-6,.47,-77,13,-.068,-6,-.038),(21,*READY)],
+    'ReturnSlash': [(0,*READY),(4,-11,.466,-65,12,-.078,-3,-.038),
+                    (10,9,.523,-18,5,-.05,0,0),(15,31,.625,55,-6,-.018,8,.06),(21,*READY)],
+    'Cleave': [(0,*READY),(8,69,.705,-22,-12,-.016,3,.095),
+               (12,66,.718,-34,-14,.008,7,.082),(17,-11,.56,-69,16,-.09,-12,.025),
+               (21,-9,.51,-66,15,-.09,-9,.025),(29,*READY)],
+    'Skill': [(0,*READY),(7,-6,.525,46,4,-.076,8,.056),(14,57,.7,69,-12,-.02,6,.071),
+              (19,58,.705,38,-7,.007,5,.098),(25,8,.61,-46,6,-.05,-12,.006),
+              (29,-5,.534,-94,12,-.073,0,-.04),(34,14,.55,-108,4,-.052,0,-.067),
+              (44,*READY)],
+    'Guard': [(0,*READY),(5,44,.673,-4,2,-.087,0,.035),
+              (11,42,.67,-7,0,-.086,0,.035),(21,44,.673,-4,2,-.087,0,.035),(27,*READY)],
+    'Dodge': [(0,*READY),(4,5,.523,-15,15,-.089,-4,.048),
+              (9,1,.537,-53,21,-.06,-5,.072),(13,12,.55,-36,15,-.07,-3,.034),(18,*READY)],
+    'Hit': [(0,*READY),(4,25,.62,12,-19,-.051,7,-.03),
+            (9,27,.587,17,-11,-.039,1,-.021),(17,*READY)],
+    'Defeat': [(0,*READY),(5,16,.51,13,-7,-.026,0,-.02),
+               (14,3,.467,6,16,-.117,-2,0),(22,0,.428,0,23,-.14,0,0),
+               (53,0,.428,0,23,-.14,0,0),(65,10,.512,-8,10,-.068,0,0),(76,*HOME)],
+    'Victory': [(0,*HOME),(7,5,.505,17,8,-.071,3,0),(15,68,.725,-14,-9,.012,4,.114),
+                (26,65,.714,-8,-6,0,4,.111),(38,69,.719,8,-5,0,4,.095),(55,*HOME)],
+    'Salute': [(0,*HOME),(9,46,.657,0,0,-.012,0,.026),
+               (17,43,.666,0,11,-.029,0,.026),(26,43,.666,0,11,-.029,0,.026),(39,*HOME)],
+}
+
+
+def pose(action, tick):
+    keys = ACTIONS[action]
+    phase = tick / keys[-1][0] * tau
+    for first, last in zip(keys, keys[1:]):
+        if tick <= last[0]:
+            weight = (tick-first[0]) / (last[0]-first[0])
+            weight *= weight * (3-2*weight)
+            break
+    angle, high, yaw, lean, low, twist, shift = [
+        a+(b-a)*weight for a,b in zip(first[1:],last[1:])]
+    gait = {'Walk':1., 'Run':1.42}.get(action,0.)
+    breath = sin(phase)
+    bow = 0.
+    if gait:
+        lean = 4*gait
+        yaw = 6*gait*breath
+        angle = 30-6*gait+3*breath
+        low = -.025*gait + .025*gait*abs(breath)
+        high += .014*gait*sin(2*phase+.6)
+    elif action in ('Idle','Ready'):
+        low += .009*breath
+        high += .009*sin(phase-.6)
+        angle += 2*breath
+    elif action == 'Defeat':
+        bow = max(0, lean*.69)
+    elif action == 'Salute':
+        bow = lean
+    elif action == 'Hit':
+        bow = min(0,lean*.6)
+    pelvis = frame(REST['pelvis'],yaw*.36,offset=(0,low,0))
+    spine = pelvis @ frame(REST['spine'],yaw*.64,lean)
+    neck = spine @ frame(REST['neck'],-yaw*.31,-lean*.37)
+    head = neck @ frame(REST['head'],-yaw*.41,bow-lean*.27+.85*breath)
+    pole = spine @ frame(REST['pole'],twist,-lean,angle,(shift,high-.545,.019 if action=='Guard' else 0))
+    # Keep both ends above the ground even between the authored crouch poses.
+    lowest = min((pole @ (REST['pole'] + vec(p))).y for p in BLADE_LIMITS)
+    # Allow room for the hanging silk below the dragon's chin when kneeling.
+    pole.translation.y += max(.035-lowest, .186-(pole @ REST['tassel']).y, 0)
+    result = {
+        'root':Matrix.Identity(4), 'pelvis':pelvis,'spine':spine,'neck':neck,'head':head,
+        'pole':pole, 'edge':pole,'heel':pole,
+        'beard':head @ frame(REST['beard'],0,3*sin(phase-.8)+.23*lean,3*breath),
+        'sash':pelvis @ frame(REST['sash'],5*breath,-5-gait*13+5*sin(phase-.7),-.17*yaw),
+        'skirt':pelvis @ frame(REST['skirt'],-.1*yaw,2*gait*breath,2*gait*cos(phase)),
+        'scarf':head @ frame(REST['scarf'],4*breath,3+gait*14+4*sin(phase-.9)),
+        'tassel':pole @ frame(REST['tassel'],0,9*breath,90-angle+9*sin(phase-.4)),
+    }
+    for s, side in [(1,'L'),(-1,'R')]:
+        eye = 'eye.'+side
+        blink = (action=='Idle' and 54<=tick<=57) or (action=='Defeat' and 17<tick<58) or (action=='Hit' and tick<8)
+        eye_scale = Matrix.Diagonal((1.,.09 if blink else 1.,1.,1.))
+        result[eye] = head @ Matrix.Translation(REST[eye]) @ eye_scale @ Matrix.Translation(-REST[eye])
+        a, e, hand = ['%s.%s' % (part,side) for part in ('arm','forearm','hand')]
+        socket = REST['pole'] + vec((s*.202,0,0))
+        result[hand] = pole @ Matrix.Translation(socket-REST[hand])
+        shoulder, wrist = spine @ REST[a], pole @ socket
+        shoulder.y += min(.06, max(0, wrist.y - shoulder.y - .14) * .48)
+        elbow = bend(shoulder,wrist,.218,spine.to_3x3() @ vec((s*.75,-1,0)))
+        result[a] = reach(REST[a],REST[e],shoulder,elbow)
+        result[e] = reach(REST[e],REST[hand],elbow,wrist)
+        thigh, shin, boot = ['%s.%s' % (part,side) for part in ('thigh','shin','foot')]
+        foot = REST[boot].copy()
+        if gait:
+            foot.z += s*.112*gait*breath
+            foot.y += max(0,s*cos(phase))*.085*gait
+        elif action=='Defeat':
+            foot.z += min(0,low+.045)*1.26
+        else:
+            foot.z += s*.039*min(1,abs(yaw/17))
+        hip = pelvis @ REST[thigh]
+        knee = bend(hip,foot,.171,vec((.2*s,0,1)))
+        result[thigh] = reach(REST[thigh],REST[shin],hip,knee,uniform=True)
+        result[shin] = reach(REST[shin],REST[boot],knee,foot,uniform=True)
+        result[boot] = frame(REST[boot],yaw*.13,-9*gait*max(0,s*cos(phase)),0,foot-REST[boot])
+    return result
+
+
+def bake_actions(rig, convert):
+    # Solve in model space, then save local transforms. No runtime IK or Blender constraints.
+    rig.animation_data_create()
+    inverse = convert.inverted()
+    rest = {bone.name:bone.matrix_local.copy() for bone in rig.data.bones}
+    for name, keys in ACTIONS.items():
+        clip = bpy.data.actions.new(name)
+        clip.use_fake_user = True
+        rig.animation_data.action = clip
+        previous = {}
+        for t in range(keys[-1][0]+1):
+            transforms = pose(name,t)
+            for bone in rig.pose.bones:
+                key = bone.name
+                delta = transforms[key]
+                if bone.parent:
+                    delta = transforms[bone.parent.name].inverted() @ delta
+                bone.matrix_basis = rest[key].inverted() @ convert @ delta @ inverse @ rest[key]
+                quat = bone.rotation_quaternion
+                if key in previous and quat.dot(previous[key]) < 0:
+                    quat.negate()
+                previous[key] = quat.copy()
+                for path in ('location','rotation_quaternion','scale'):
+                    bone.keyframe_insert(data_path=path, frame=t+1, group=key)
+    rig.animation_data.action = bpy.data.actions['Idle']
+    bpy.context.scene.frame_end = 91

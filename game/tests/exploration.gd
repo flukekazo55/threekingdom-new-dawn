@@ -1,0 +1,132 @@
+extends SceneTree
+
+const Main = preload("res://scripts/main.gd")
+const World = preload("res://scripts/world.gd")
+const SCENE := preload("res://scenes/Main.tscn")
+
+var game: Main
+var failures := 0
+var count := 0
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _check(ok: bool, description: String) -> void:
+	count += 1
+	if not ok:
+		failures += 1
+		push_error(description)
+
+func _frames(ticks: int) -> void:
+	for tick in ticks:
+		await physics_frame
+
+func _walk(action: String, ticks: int) -> void:
+	Input.action_press(action)
+	await _frames(ticks)
+	Input.action_release(action)
+	await _frames(2)
+
+func _key(code: Key) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.keycode = code
+	event.pressed = true
+	root.push_input(event)
+	event.pressed = false
+	root.push_input(event)
+
+func _finger(index: int, at: Vector2, pressed: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.position = at
+	event.pressed = pressed
+	root.push_input(event)
+
+func _run() -> void:
+	game = SCENE.instantiate()
+	root.add_child(game)
+	await _frames(4)
+	var player := game.player
+	var hud := game.hud
+	var start := player.position
+	_check(start.distance_to(Vector3(0, 0, 5.5)) < 0.002, "Spawn")
+	_check(game.visual.rotation.y == 0 and game.camera.current, "Face the camera")
+	_key(KEY_E)
+	_check(game.page == -1, "No interaction out of range")
+	Input.action_press("move_up")
+	await _walk("move_right", 12)
+	Input.action_release("move_up")
+	_check(player.position.distance_to(start) < 1.03, "No diagonal speed bonus")
+	game.rig.rotation.y = PI / 2
+	var before := player.position
+	await _walk("move_up", 10)
+	_check(player.position.x < before.x - 0.5 and absf(player.position.z - before.z) < 0.01, "Camera relative W")
+	_key(KEY_R)
+	_check(is_zero_approx(game.rig.rotation.y), "Reset camera")
+	player.position = start
+	await _walk("move_up", 54)
+	_check(game.nearby() and hud.prompt.visible, "Walk into 2 m range")
+	_key(KEY_E)
+	_check(game.page == 0 and hud.dialog.visible, "One press, one page")
+	before = player.position
+	await _walk("move_down", 6)
+	_check(player.position.distance_to(before) < 0.005, "Pause walking while reading")
+	_key(KEY_ESCAPE)
+	_check(game.page == -1 and not game.accepted, "Cancel dialogue")
+	_key(KEY_E)
+	_key(KEY_E)
+	_check(game.page == 1 and not game.accepted, "Second line")
+	_key(KEY_E)
+	_check(game.page == -1 and game.accepted, "Accept request")
+	var pad := hud.pad_center + Vector2.UP * 61
+	_finger(1, pad, true)
+	_check(game.move_finger == 1 and hud.stick.y == -1, "Stick held")
+	_finger(2, hud.action_center, true)
+	_check(game.page == 0, "Second finger talks")
+	_finger(2, hud.action_center, false)
+	_finger(1, pad, false)
+	_key(KEY_ESCAPE)
+	_finger(3, pad, true)
+	game.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check(game.move_finger == -1 and hud.stick == Vector2.ZERO, "Clear touch on focus loss")
+	_key(KEY_ESCAPE)
+	_check(paused and hud.shade.visible, "Pause")
+	_key(KEY_ESCAPE)
+	_check(not paused and not hud.shade.visible, "Resume")
+	var population := game.world.get_child_count()
+	for i in 3:
+		player.position = Vector3(0, 0.01, -8.2)
+		await _walk("move_up", 10)
+		_check(game.world.field and player.position.z < 7.2 and player.position.z > 6, "Leave village")
+		await _frames(8)
+		_check(game.world.field, "No automatic re-entry")
+		if i == 0:
+			await _walk("move_up", 94)
+			_check(game.saw_cart and hud.objective.contains("ประตูใต้"), "Find the supply cart")
+			await _walk("move_down", 94)
+		await _walk("move_down", 34)
+		_check(not game.world.field and player.position.z > -7.2, "Return to village")
+		_check(game.world.get_child_count() == population and game.player == player and game.hud == hud, "Reuse player and HUD")
+	_check(game.accepted, "Keep objective across trips")
+	_check(game.saw_cart and hud.objective.contains("พบเกวียน"), "Keep discovery across trips")
+	player.position = Vector3(-6.3, 0.01, 0.66)
+	await _walk("move_up", 25)
+	_check(player.position.z > -0.11, "Tea house collision")
+	player.position = Vector3(-2.98, 0.01, 2.71)
+	await _walk("move_up", 21)
+	_check(player.position.z > 2.09, "Well collision")
+	player.position = Vector3(1.98, 0.01, 0.0)
+	await _walk("move_right", 22)
+	_check(player.position.x < 2.57, "Fence collision")
+	player.position = Vector3(0, 0.01, 8.16)
+	await _walk("move_down", 40)
+	_check(player.position.z < 9.72, "World boundary")
+	game.open_menu("ตั้งค่า")
+	hud.credits_button.pressed.emit()
+	_check(hud.credits.visible and hud.credits.text.contains("SIL OPEN FONT LICENSE"), "Bundled credits")
+	game.open_menu("")
+	print("P1: %d checks, %d failures" % [count, failures])
+	game.queue_free()
+	await process_frame
+	quit(1 if failures else 0)

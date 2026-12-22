@@ -2,8 +2,8 @@
 cd /d "%~dp0"
 where py >nul 2>nul
 if errorlevel 1 (
-    python Tools\play.py
+    python play.py %*
 ) else (
-    py -3 Tools\play.py
+    py -3 play.py %*
 )
 if errorlevel 1 pause

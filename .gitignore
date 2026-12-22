@@ -11,3 +11,10 @@ Saved/
 node_modules/
 Preview/game.wasm
 __pycache__/
+.godot/
+build/
+*.tmp
+.env
+.env.*
+*.p12
+*.keystore
