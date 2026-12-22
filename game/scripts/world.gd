@@ -1,26 +1,29 @@
 extends Node3D
 
-const Shapes = preload("res://scripts/primitives.gd")
+const Scenery = preload("res://scripts/scenery.gd")
 const Figure = preload("res://scripts/figure.gd")
+const Street = preload("res://scripts/street.gd")
+const GROUND := preload("res://shaders/ground.gdshader")
+const SKY := preload("res://shaders/sky.gdshader")
+const CONTACT := preload("res://shaders/contact.gdshader")
+const DRIFT := preload("res://shaders/drift.gdshader")
+const WATER := preload("res://shaders/water.gdshader")
 const KEEPER := Vector3(-1.44, 0, 1.69)
+const KEEPER_YAW := 0.43
 const WELL := Vector3(-2.98, 0, 1.0)
 const CART := Vector3(0.87, 0.52, -0.93)
 const GATE_Z := 9.0
-const WOOD := Color("884329")
-const DARK := Color("58342a")
-const RED := Color("b83623")
-const GOLD := Color("fac359")
-const CREAM := Color("ffe4ae")
-const BLUE := Color("344c9d")
+const PEACHES := [Vector3(-4.82, 0, 6.2), Vector3(-4.28, 0, -6.51)]
 
 var field := false
 var keeper: Figure
-const Street = preload("res://scripts/street.gd")
+var guest := Vector3.ZERO
 var street: Street
-var flag: Node3D
-var art := Shapes.new(10)
+var sky: ShaderMaterial
+var art := Scenery.new()
 var rng := RandomNumberGenerator.new()
-var elapsed := 0.0
+var shades: Array = []
+var drifts: Array = []
 
 func load_area(to_field: bool) -> void:
 	for node in get_children():
@@ -29,7 +32,6 @@ func load_area(to_field: bool) -> void:
 	keeper = null
 	street = null
 	rng.seed = 127 if field else 43
-	art.box(Vector3(0, -0.24, 0), Vector3(64, 0.44, 64), Color("93c95d"))
 	_solid(Vector3(0, -0.25, 0), Vector3(28, 0.5, 20), false)
 	for side: int in [-1, 1]:
 		_solid(Vector3(side * 14.1, 1, 0), Vector3(0.2, 2, 20), false)
@@ -37,14 +39,16 @@ func load_area(to_field: bool) -> void:
 		_fence(Vector3(14 * side, 0, 0), 20, true)
 		_fence(Vector3(7.92 * side, 0, gate_z()), 12.16, false)
 	_fence(Vector3(0, 0, -gate_z() * 1.1), 28, false)
-	_landscape()
+	_backdrop()
 	_road()
 	_gate()
 	if field:
 		_field()
 	else:
 		_village()
+	_meadow()
 	art.build(self)
+	_finish()
 
 func gate_z() -> float:
 	return GATE_Z if field else -GATE_Z
@@ -63,222 +67,263 @@ func _solid(at: Vector3, size: Vector3, blocks_camera := true) -> void:
 	body.position = at
 	add_child(body)
 
-func _pivot(at: Vector3) -> Node3D:
-	var node := Node3D.new()
-	node.position = at
-	add_child(node)
-	return node
+# --- land ---------------------------------------------------------------------
 
-func _landscape() -> void:
-	var horizon := Shapes.new(14)
-	for i in 32:
-		var angle := i * TAU / 32
-		var outward := Vector3(sin(angle), 0, cos(angle))
-		var height := rng.randf_range(5, 12)
-		horizon.ball(outward * 36 - Vector3.UP * 1.3, Vector3(15, height * 1.6, 18), Color("77ada2"))
-		horizon.ball(outward * 23 - Vector3.UP, Vector3(10, height * 0.72, 11), Color("6caa66"))
-		if i % 3 == 0:
-			for j in 5:
-				var cloud := outward * 45 + Vector3((j - 2) * 2, 9 + 2 * cos(i) + sin(j), 0)
-				horizon.ball(cloud, Vector3(6, 3 + 2 * sin(j), 5), Color("fffdf3"))
-		if i % 2 == 0 and i != 16:
-			_tree(outward * 17, 1.15, false)
-	horizon.build(self, false)
-	for i in 105:
-		var x := rng.randf_range(2.45, 13.5) * (-1 if i % 2 else 1)
-		var pos := Vector3(x, 0, rng.randf_range(-9, 9))
-		for j in 3:
-			art.ball(pos + Vector3(0.08 * j, 0.074, 0), Vector3(0.088, 0.32, 0.08), Color("639c43"), Vector3(0, 0, 35 - j * 35))
-		if i % 4 == 0:
-			art.ball(pos + Vector3(0.08, 0.216, 0), Vector3(0.132, 0.106, 0.132), GOLD if i % 8 else Color("fffddd"))
+func bend(z: float) -> float:
+	return 0.49 * sin((z - 2) * 0.54)
+
+# The walkable floor stays level. Only the garden mound and the land outside the fences rise.
+func height(x: float, z: float) -> float:
+	var mound := 0.0
+	if not field:
+		var r := Vector2((x - 7.4) / 4.25, (z - 1.0) / 3.4).length_squared()
+		mound = 0.95 * pow(maxf(0.0, 1.0 - r), 1.5)
+	var beyond := maxf(absf(x) - 14.8, absf(z) - 12.0)
+	var hills := smoothstep(0.0, 26.0, beyond) * smoothstep(3.0, 15.0, absf(x))
+	return mound + hills * (4.6 + 2.6 * sin(x * 0.13 + 1.0) * cos(z * 0.11) + 1.3 * sin(z * 0.23 + x * 0.09))
+
+func _backdrop() -> void:
+	var lines := PackedFloat32Array()
+	for i in range(-30, 31):
+		lines.append(i * 0.53)
+	for i in range(1, 17):
+		var far := 15.9 + i * 1.1 + i * i * 0.18
+		lines.append(far)
+		lines.insert(0, -far)
+	var land := SurfaceTool.new()
+	land.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := lines.size()
+	for z in lines:
+		for x in lines:
+			var slope := Vector3(height(x - 0.2, z) - height(x + 0.2, z), 0.4, height(x, z - 0.2) - height(x, z + 0.2)).normalized()
+			land.set_normal(slope)
+			land.set_tangent(Plane(1, 0, 0, 1))
+			land.set_uv(Vector2(x, z))
+			land.set_color(Color(0.72 + 0.28 * slope.y * slope.y, 0, 0))
+			land.add_vertex(Vector3(x, height(x, z) - 0.024, z))
+	for j in n - 1:
+		for i in n - 1:
+			for corner: int in [0, 1, n, 1, n + 1, n]:
+				land.add_index(j * n + i + corner)
+	var soil := Scenery.paint(GROUND)
+	soil.set_shader_parameter("paved", not field)
+	var ground := MeshInstance3D.new()
+	ground.mesh = land.commit()
+	ground.material_override = soil
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ground)
+
+	sky = Scenery.paint(SKY)
+	var dome := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 92
+	sphere.height = 184
+	dome.mesh = sphere
+	dome.material_override = sky
+	dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(dome)
+
+	for i in 90:
+		var angle := i * 2.39996
+		var far := rng.randf_range(19.0, 44.0)
+		var at := Vector3(sin(angle) * far, 0, cos(angle) * far * 0.9)
+		if absf(at.x) < 7.0 or (absf(at.x) < 17.0 and absf(at.z) < 14.5):
+			continue
+		at.y = height(at.x, at.z)
+		var warmth := rng.randf_range(0.8, 1.08)
+		art.put("FarTree", at, angle * 57, Vector3.ONE * rng.randf_range(1.0, 1.9), Color(warmth, rng.randf_range(0.88, 1.0), warmth * 0.9))
 
 func _road() -> void:
 	for row in 42:
 		var z := row * 0.53 - 10.86
-		var bend := 0.49 * sin((z - 2) * 0.54)
-		art.box(Vector3(bend, -0.031, z), Vector3(4.48 + 0.21 * sin(row), 0.041, 0.59), Color("caa164"))
 		if not field:
 			for column in 5:
-				var x := bend + (column - 2) * 0.77 + (row % 2 - 0.5) * 0.32
-				var shade := rng.randf_range(0.0, 0.16)
-				art.box(Vector3(x, -0.022, z), Vector3(0.748, 0.044, 0.512), Color("e5cca4").darkened(shade), Vector3(0, rng.randf_range(-1, 1), 0))
-		else:
-			for side: int in [-1, 1]:
-				art.box(Vector3(bend + side * 0.67, -0.011, z), Vector3(0.09, 0.012, 0.58), Color("ae814e"))
+				var x := bend(z) + (column - 2) * 0.77 + (row % 2 - 0.5) * 0.32
+				var shade := rng.randf_range(0.82, 1.02)
+				art.put("Slab%d" % rng.randi_range(0, 3), Vector3(x, -0.002 - rng.randf() * 0.006, z), rng.randf_range(-1.5, 1.5) + 180 * (row % 2), Vector3.ONE, Color(shade, shade * rng.randf_range(0.96, 1.0), shade * rng.randf_range(0.88, 1.0)))
 		for side: int in [-1, 1]:
-			art.ball(Vector3(bend + side * rng.randf_range(2, 2.45), 0, z), Vector3(0.22, 0.104, 0.145), Color("d9c9a4"))
+			if rng.randf() < 0.7:
+				var s := rng.randf_range(0.5, 1.25)
+				art.put("Pebble", Vector3(bend(z) + side * rng.randf_range(2.1, 2.5), 0.01, z), rng.randf() * 360, Vector3(s, s * 0.8, s))
 
-func _tree(at: Vector3, scale_factor: float, solid := true) -> void:
-	var s := scale_factor
-	art.tube(at + Vector3.UP * s, Vector3(0.49, 2.4, 0.49) * s, WOOD, Vector3.ZERO, Shapes.Shape.FLARE)
-	for side: int in [-1, 1]:
-		art.tube(at + Vector3(side * 0.34, 1.82, 0) * s, Vector3(0.24, 1.2, 0.24) * s, WOOD, Vector3(0, 0, side * -35))
-		art.ball(at + Vector3(side * 0.74, 2.46, 0.15) * s, Vector3(2.1, 1.73, 2.06) * s, Color("5caa52") if side == 1 else Color("79bd4c"))
-	art.ball(at + Vector3(0, 3.21, -0.21) * s, Vector3(2.68, 2.12, 2.54) * s, Color("92cd52"))
-	art.ball(at + Vector3(-0.24, 3.43, 0.47) * s, Vector3(1.88, 1.48, 1.63) * s, Color("a9d94c"))
-	if solid:
-		_solid(at + Vector3.UP * s, Vector3(0.41, 2.15, 0.41) * s)
+# Grass keeps off the road and out of the buildings.
+func _meadow() -> void:
+	for i in 2600:
+		var at := Vector3(rng.randf_range(-17, 17), 0, rng.randf_range(-12, 12))
+		if absf(at.x - bend(at.z)) < 2.2 or _covered(at):
+			continue
+		at.y = height(at.x, at.z) - 0.02
+		var s := rng.randf_range(0.7, 1.35)
+		var dry := rng.randf_range(0.8, 1.05)
+		art.put("Grass" if i % 17 else "Flower", at, rng.randf() * 360, Vector3(s, s * rng.randf_range(0.8, 1.25), s), Color(dry, 0.92, 0.85) if i % 17 else Color.WHITE)
+
+func _covered(at: Vector3) -> bool:
+	for item: Array in shades:
+		var box: Transform3D = item[0]
+		var local := box.affine_inverse() * Vector3(at.x, box.origin.y, at.z)
+		if absf(local.x) < 0.45 and absf(local.z) < 0.45:
+			return true
+	return false
+
+# Soft contact shade around a footprint.
+func _shade(at: Vector3, size: Vector2, strength := 0.5, yaw := 0.0) -> void:
+	var soft := 1.0 - strength
+	var basis := Basis(Vector3.UP, deg_to_rad(yaw)) * Basis.from_scale(Vector3(size.x + 1.1, 1, size.y + 1.1))
+	shades.append([Transform3D(basis, Vector3(at.x, 0.006, at.z)), Color(soft, soft * 0.98, soft * 1.08)])
+
+func _finish() -> void:
+	var quad := PlaneMesh.new()
+	quad.size = Vector2.ONE
+	var paint := ShaderMaterial.new()
+	paint.shader = CONTACT
+	var under := Scenery.batch(quad, shades, paint)
+	under.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(under)
+	shades.clear()
+	if not drifts.is_empty():
+		var card := QuadMesh.new()
+		card.size = Vector2.ONE
+		var air := Scenery.batch(card, drifts, Scenery.paint(DRIFT))
+		air.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		air.extra_cull_margin = 4.0
+		add_child(air)
+		drifts.clear()
+
+# --- pieces -------------------------------------------------------------------
+
+func _tree(piece: String, at: Vector3, size: float) -> void:
+	at.y = height(at.x, at.z)
+	art.put(piece, at, rng.randf() * 360, Vector3.ONE * size)
+	_solid(at + Vector3.UP * size, Vector3(0.41, 2.15, 0.41) * size)
+	if at.y < 0.01:
+		_shade(at, Vector2.ONE * 0.5 * size, 0.4)
 
 func _fence(at: Vector3, length: float, along_z: bool) -> void:
 	var axis := Vector3.BACK if along_z else Vector3.RIGHT
-	var n := ceili(length / 1.55)
-	for i in n + 1:
-		var post := at + axis * length * (float(i) / n - 0.5)
-		art.box(post + Vector3.UP * 0.51, Vector3(0.149, 1.02, 0.149), WOOD)
-		art.box(post + Vector3.UP, Vector3(0.18, 0.08, 0.18), Color("d3964c"))
-	var rail := Vector3(0.09, 0.127, 0.09) + axis * length
-	for y: float in [0.36, 0.77]:
-		art.box(at + Vector3.UP * y, rail, Color("ad6534"))
-	_solid(at + Vector3.UP * 0.5, rail + Vector3(0.061, 0.87, 0.061))
-
-func _lantern(at: Vector3) -> void:
-	art.tube(at, Vector3(0.23, 0.72, 0.23), GOLD)
-	art.ball(at, Vector3(0.49, 0.617, 0.49), Color("eb4524"))
-	art.tube(at - Vector3.UP * 0.46, Vector3(0.062, 0.26, 0.062), RED)
-	for y: float in [-0.22, 0.22]:
-		art.tube(at + Vector3.UP * y, Vector3(0.358, 0.032, 0.358), GOLD)
-
-func _roof(at: Vector3, width: float, depth: float) -> void:
-	for side: int in [-1, 1]:
-		var rot := Vector3(22 * side, 0, 0)
-		var part := at + Vector3(0, -0.095 * depth, side * depth * 0.25)
-		art.box(part, Vector3(width, 0.17, depth * 0.55), Color("b4492a"), rot)
-		for i in int(width / 0.28) + 1:
-			art.tube(part + Vector3(i * 0.28 - width / 2, 0.09, 0), Vector3(0.111, depth * 0.56, 0.111), Color("df6836"), rot + Vector3(90, 0, 0))
-		art.box(at + Vector3(0, -depth * 0.2 - 0.077, side * depth * 0.49), Vector3(width + 0.17, 0.138, 0.135), DARK)
-		for edge in [-1, 1]:
-			var end := at + Vector3(edge * (width * 0.5 + 0.12), -depth * 0.2 + 0.055, side * depth * 0.49)
-			art.box(end, Vector3(0.78, 0.154, 0.16), DARK, Vector3(0, 0, edge * 27))
-			art.ball(end + Vector3(edge * 0.338, 0.169, 0), Vector3.ONE * 0.139, GOLD)
-		art.box(at + Vector3(side * (width * 0.5 + 0.157), 0.104, 0), Vector3(0.72, 0.214, 0.215), RED, Vector3(0, 0, side * 24))
-	art.box(at, Vector3(width, 0.24, 0.264), RED)
+	var n := roundi(length / 1.55)
+	for i in n:
+		art.put("Fence", at + axis * length * ((i + 0.5) / n - 0.5), -90 if along_z else 0, Vector3(length / n / 1.55, 1, 1))
+	art.put("Post", at + axis * length * 0.5)
+	_solid(at + Vector3.UP * 0.5, Vector3(0.151, 0.997, 0.151) + axis * length)
 
 func _gate() -> void:
 	var base := Vector3(0, 0, gate_z())
+	art.put("Gate", base)
 	for side: int in [-1, 1]:
 		var post := base + Vector3(1.85 * side, 1.55, 0)
-		art.box(post, Vector3(0.36, 3.1, 0.39), RED)
 		_solid(post, Vector3(0.36, 3.1, 0.39))
-		art.box(post - Vector3.UP * 1.32, Vector3(0.52, 0.47, 0.52), Color("a59377"))
-		_lantern(post + Vector3(0, 0.74, 0.41))
-	art.box(base + Vector3.UP * 2.95, Vector3(4.94, 0.42, 0.481), WOOD)
-	art.box(base + Vector3.UP * 2.85, Vector3(1.64, 0.54, 0.53), GOLD)
-	art.box(base + Vector3.UP * 2.85, Vector3(1.53, 0.44, 0.56), Color("225450"))
-	for n in 3:
-		art.box(base + Vector3((n - 1) * 0.39, 2.85, 0), Vector3(0.166, 0.166, 0.58), GOLD, Vector3(0, 0, 45))
-	_roof(base + Vector3.UP * 3.62, 5.3, 1.89)
+		_shade(post, Vector2(0.6, 0.85))
+		for face: int in [-1, 1]:
+			art.put("Lantern", base + Vector3(2.28 * side, 2.99, 0.24 * face), 0, Vector3.ONE * 0.95)
 
 func _house(at: Vector3, tea := false) -> void:
-	art.box(at + Vector3.UP * 1.28, Vector3(5, 2.56, 3.8), CREAM)
+	art.put("TeaHouse" if tea else "House", at)
 	_solid(at + Vector3.UP * 1.6, Vector3(5.08, 3.2, 3.85))
-	art.box(at + Vector3(0, 0.14, 0.147), Vector3(5.56, 0.28, 4.14), Color("a78261"))
-	art.box(at + Vector3(0, 1.12, 1.91), Vector3(1.18, 1.98, 0.1), DARK)
-	for side: int in [-1, 1]:
-		art.box(at + Vector3(1.58 * side, 1.44, 1.917), Vector3(1.21, 1.15, 0.09), WOOD)
-		for i in 4:
-			for j in 3:
-				art.box(at + Vector3(1.58 * side + (i - 1.5) * 0.264, 1.44 + (j - 1) * 0.32, 1.982), Vector3(0.191, 0.255, 0.061), Color("ffce72"))
-		for j in 4:
-			art.box(at + Vector3(side * 2.5, 1.38, j * 1.26 - 1.89), Vector3(0.15, 2.8, 0.177), WOOD)
-		_lantern(at + Vector3(2.33 * side, 1.99, 2.33))
-	art.box(at + Vector3.UP * 2.64, Vector3(5.46, 0.61, 4.01), WOOD)
-	_roof(at + Vector3.UP * 3.75, 6.21, 5.25)
+	_shade(at + Vector3(0, 0, 0.1), Vector2(5.5, 4.1), 0.55)
+	for x: float in [-2.33, 2.33]:
+		art.put("Lantern", at + Vector3(x, 2.72, 2.4), 0, Vector3.ONE * 1.1)
+	for x: float in [-1.15, 1.15]:
+		_prop("Pot", at + Vector3(x, 0, 2.42), 0.9, 0.42)
 	if tea:
-		for i in 5:
-			art.box(at + Vector3((i - 2) * 0.49, 1.953, 2.061), Vector3(0.47, 0.654, 0.049), Color("186664"))
-			art.box(at + Vector3((i - 2) * 0.49, 1.953, 2.093), Vector3(0.18, 0.18, 0.028), GOLD, Vector3(0, 0, 45))
-		art.box(at + Vector3(2.77, 0.82, 1.02), Vector3(0.71, 0.11, 0.12), DARK)
-		_banner(at + Vector3(3.05, 0.78, 1.02), Color("16826d"))
+		art.put("Noren", at + Vector3(0, 2.05, 2.06))
 
-func _banner(at: Vector3, color: Color) -> void:
-	art.tube(at + Vector3.UP * 1.44, Vector3(0.075, 2.88, 0.075), WOOD)
-	art.ball(at + Vector3.UP * 2.906, Vector3.ONE * 0.14, GOLD)
-	flag = _pivot(at + Vector3.UP * 2.68)
-	var cloth := Shapes.new(10)
-	cloth.box(Vector3(0.394, 0, 0), Vector3(0.99, 0.069, 0.07), DARK)
-	cloth.box(Vector3(0.411, -0.648, 0), Vector3(0.676, 1.269, 0.038), color)
-	cloth.box(Vector3(0.411, -1.177, 0), Vector3(0.692, 0.066, 0.059), GOLD)
-	cloth.box(Vector3(0.411, -0.557, 0), Vector3(0.364, 0.364, 0.046), CREAM, Vector3(0, 0, 45))
-	cloth.box(Vector3(0.411, -0.557, 0), Vector3(0.196, 0.196, 0.065), color, Vector3(0, 0, 45))
-	cloth.build(flag)
+func _prop(piece: String, at: Vector3, size := 1.0, width := 0.45) -> void:
+	art.put(piece, at, rng.randf() * 360, Vector3.ONE * size)
+	_solid(at + Vector3.UP * 0.35, Vector3(width, 0.7, width), false)
+	_shade(at, Vector2.ONE * width * 0.8, 0.42)
+
+func _banner(piece: String, at: Vector3, yaw := 0.0) -> void:
+	art.put(piece, at, yaw)
 	_solid(at + Vector3.UP, Vector3(0.14, 2, 0.14))
+	_shade(at, Vector2.ONE * 0.1, 0.4)
 
 func _village() -> void:
 	_house(Vector3(-6.34, 0, -2.28), true)
 	_house(Vector3(-9.18, 0, 5.68))
 	_house(Vector3(9.44, 0, -5.65))
+	_banner("BannerTeal", Vector3(-3.3, 0, -1.9))
+	_banner("BannerBlue", Vector3(2.72, 0, 7.3))
 	_fence(Vector3(2.89, 0, 0.32), 6.67, true)
-	art.ball(Vector3(7.4, -0.11, 1), Vector3(8.77, 2.03, 7.05), Color("8fc443"))
 	_solid(Vector3(7.39, 0.5, 1.0), Vector3(8.5, 1, 6.83), false)
-	for i in 26:
-		var bush := Vector3(3.23, 0.23, rng.randf_range(-2.56, 3.32))
-		art.ball(bush, Vector3(0.79, 0.86, 0.83), Color("539249") if i % 2 else Color("69b447"))
-		art.ball(bush + Vector3(-0.23, 0.309, 0), Vector3.ONE * 0.12, GOLD if i % 2 else CREAM)
-	_tree(Vector3(4.67, 0.54, -0.79), 1.12)
-	_tree(Vector3(7.33, 0.89, 1.9), 1.27)
-	_tree(Vector3(-4.82, 0, 6.2), 0.94)
-	_tree(Vector3(-4.28, 0, -6.51), 0.87)
-	_tree(Vector3(10.72, 0, 6.12), 1.43)
+	for i in 14:
+		var z := -2.4 + i * 0.44
+		art.put("Shrub", Vector3(3.42 + rng.randf() * 0.12, height(3.42, z) - 0.03, z), rng.randf() * 360, Vector3.ONE * rng.randf_range(0.8, 1.05))
+	_tree("Camphor", Vector3(4.67, 0, -0.79), 1.12)
+	_tree("Willow", Vector3(7.33, 0, 1.9), 1.27)
+	_tree("Peach", PEACHES[0], 1.1)
+	_tree("Peach", PEACHES[1], 1.05)
+	_tree("Camphor", Vector3(10.72, 0, 6.12), 1.43)
+	for i in 5:
+		var rock := Vector3(5.6 + i * 1.13, 0, 2.6 + sin(i * 2.4) * 1.2)
+		art.put("Boulder", rock + Vector3.UP * (height(rock.x, rock.z) + 0.03), i * 77, Vector3.ONE * (0.7 + 0.25 * (i % 3)))
 	_well()
 	street = Street.new()
 	add_child(street)
+	street.furnish(art)
 	for stall: Vector3 in Street.STALLS:
 		_solid(stall + Vector3.UP * 0.89, Vector3(2.22, 1.78, 1.04))
+		_solid(stall + Vector3(0, 0.8, Street.STAND.z), Vector3(0.95, 1.6, 0.56), false)
+		_shade(stall + Vector3(0, 0, -0.2), Vector2(2.1, 1.5))
 	for side in [-1, 1]:
 		for z in [-1.35, -7.96]:
 			_solid(Vector3(2.59 * side, 1.5, z), Vector3(0.11, 3, 0.11), false)
 	_solid(Vector3(3.83, 2.4, -7.18), Vector3(2.48, 4.8, 2.48))
+	_shade(Vector3(3.83, 0, -7.18), Vector2(2.5, 2.5), 0.55)
+	for item: Array in [["Crate", -5.15, 3.45, 0.55], ["Barrel", -5.15, 4.15, 0.45], ["Sacks", 5.55, 5.0, 0.7], ["Crate", 5.5, 4.2, 0.55],
+			["Jar", 4.95, -4.1, 0.45], ["Jar", 5.02, -3.5, 0.45], ["Barrel", -9.35, 0.25, 0.45], ["Jar", -8.8, 0.3, 0.45], ["Hay", -12.6, 3.1, 0.9],
+			["StoneLamp", -2.75, -4.4, 0.4], ["StoneLamp", 2.7, 8.4, 0.4]]:
+		_prop(item[0], Vector3(item[1], 0, item[2]), 1.0, item[3])
+	# Steam from the bun baskets and petals from both peach trees.
+	for i in 6:
+		drifts.append([Transform3D(Basis(), Street.STALLS[0] + Vector3(-0.66, 1.05, 0.12)), Color.WHITE, Color(i / 6.0, 0.36, 0, 0.17)])
+	for tree: Vector3 in PEACHES:
+		for i in 34:
+			var from := tree + Vector3(rng.randf_range(-1.2, 1.0), rng.randf_range(2.6, 3.0), rng.randf_range(-1.1, 1.1))
+			drifts.append([Transform3D(Basis(), from), Color.WHITE, Color(rng.randf(), rng.randf_range(0.11, 0.17), 1, 0.055)])
 	keeper = Figure.new()
-	keeper.keeper = true
 	keeper.position = KEEPER
-	keeper.rotation.y = 0.43
+	keeper.rotation.y = KEEPER_YAW
 	add_child(keeper)
 	_solid(KEEPER + Vector3.UP * 0.69, Vector3(0.49, 1.38, 0.49), false)
 
 func _well() -> void:
 	_solid(WELL + Vector3.UP * 1.09, Vector3(1.67, 2.18, 1.67))
-	for row in 3:
-		for i in 12:
-			var angle := (i + 0.5 * (row % 2)) * TAU / 12
-			var at := WELL + Vector3(sin(angle) * 0.781, row * 0.24 + 0.12, cos(angle) * 0.781)
-			art.box(at, Vector3(0.397, 0.226, 0.271), Color("b49573") if row < 2 else Color("f0d09c"), Vector3(0, rad_to_deg(angle), 0))
-	art.tube(WELL + Vector3.UP * 0.507, Vector3(1.43, 0.049, 1.43), Color("2186a2"))
-	for side: int in [-1, 1]:
-		art.box(WELL + Vector3(side * 0.78, 1.24, 0), Vector3(0.128, 1.66, 0.145), WOOD)
-	art.tube(WELL + Vector3.UP * 1.59, Vector3(0.13, 2.1, 0.13), DARK, Vector3(0, 0, 90))
-	art.tube(WELL + Vector3.UP * 1.276, Vector3(0.04, 0.624, 0.04), WOOD)
-	art.tube(WELL + Vector3.UP * 0.958, Vector3(0.337, 0.36, 0.337), WOOD)
-	_roof(WELL + Vector3.UP * 2.348, 2.21, 1.53)
+	_shade(WELL, Vector2(1.5, 1.5))
+	art.put("Well", WELL)
+	art.put("Bucket", WELL + Vector3.UP * 1.5)
+	var pool := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = 0.62
+	disc.bottom_radius = 0.62
+	disc.height = 0.02
+	pool.mesh = disc
+	pool.material_override = Scenery.paint(WATER)
+	pool.position = WELL + Vector3.UP * 0.52
+	add_child(pool)
 
 func _field() -> void:
-	_banner(Vector3(2.35, 0, -1.9), BLUE)
-	_tree(Vector3(-5.37, 0, -3.68), 1.34)
-	_tree(Vector3(6.9, 0, 2.7), 1.37)
-	for i in 260:
-		var at := Vector3(rng.randf_range(3.13, 13.83) * (1 if i % 2 else -1), 0, rng.randf_range(-9, 9))
-		var h := rng.randf_range(0.55, 1.43)
-		art.tube(at + Vector3.UP * h / 2, Vector3(0.027, h, 0.027), Color("a59342"))
-		art.ball(at + Vector3.UP * h, Vector3(0.108, 0.428, 0.098), CREAM, Vector3(0, 0, -13))
-	var cart := CART
-	_solid(cart, Vector3(1.9, 1.05, 1.47))
-	for i in 6:
-		art.box(cart + Vector3(0, 0.16 * (i - 3), 0.15 * (i - 3)), Vector3(1.85, 0.221, 0.086), WOOD if i % 2 else DARK, Vector3(42, 0, 0))
-	for side: int in [-1, 1]:
-		var hub := cart + Vector3(side * 0.83, 0.159, 0.34)
-		art.box(hub + Vector3(0, -0.33, 0.63), Vector3(0.101, 0.116, 1.91), WOOD, Vector3(13, 0, 0))
-		for i in 12:
-			var angle := i * TAU / 12
-			art.box(hub + Vector3(0, cos(angle), sin(angle)) * 0.56, Vector3(0.126, 0.092, 0.311), DARK, Vector3(30 * i, 0, 0))
-			if i < 6:
-				art.box(hub, Vector3(0.079, 1.079, 0.051), WOOD, Vector3(30 * i, 0, 0))
-		art.ball(hub, Vector3.ONE * 0.218, GOLD)
-	for i in 3:
-		art.ball(Vector3(-0.32 - 0.48 * i, 0.183, -0.631 + i * 0.24), Vector3(0.557, 0.424, 0.56), Color("deb16e"))
+	_banner("BannerBlue", Vector3(2.35, 0, -1.9))
+	_banner("BannerBlue", Vector3(-2.9, 0, 5.6))
+	_tree("Willow", Vector3(-5.37, 0, -3.68), 1.34)
+	_tree("Camphor", Vector3(6.9, 0, 2.7), 1.37)
+	_tree("Willow", Vector3(9.6, 0, -6.2), 1.2)
+	for i in 430:
+		var at := Vector3(rng.randf_range(3.0, 16.5) * (1 if i % 2 else -1), 0, rng.randf_range(-11.5, 11.5))
+		if _covered(at):
+			continue
+		var s := rng.randf_range(0.72, 1.15) * smoothstep(1.6, 5.0, absf(at.x))
+		var ripe := rng.randf_range(0.85, 1.05)
+		art.put("Reed", at, rng.randf() * 360, Vector3.ONE * s, Color(ripe, ripe * 0.98, ripe * 0.92))
+	for i in 7:
+		var rock := Vector3((3.2 + i * 0.9) * (1 if i % 2 else -1), 0.04, -7.0 + i * 2.1)
+		art.put("Boulder", rock, i * 77, Vector3.ONE * (0.7 + 0.3 * (i % 3)))
+	_solid(CART, Vector3(1.9, 1.05, 1.47))
+	_shade(CART, Vector2(1.7, 1.9), 0.5)
+	art.put("Cart", CART)
 
 func _process(delta: float) -> void:
-	elapsed += delta
 	if keeper:
+		var toward := guest - KEEPER
+		var yaw := atan2(toward.x, toward.z) if keeper.talking else KEEPER_YAW
+		keeper.rotation.y = lerp_angle(keeper.rotation.y, yaw, 1.0 - exp(-7.0 * delta))
 		keeper.animate(delta, 0)
-	if flag:
-		flag.rotation.y = sin(elapsed * 2.7) * 0.17
-		flag.rotation.x = 0.09 * cos(elapsed * 3.2)

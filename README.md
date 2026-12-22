@@ -6,7 +6,7 @@
 
 [ภาพท่าถือง้าว](docs/screenshots/guan-yu-portrait.png) · [ดูโมเดลสามด้านและง้าว](docs/screenshots/guan-yu-turnaround.png) · [ลายมังกรขณะเดิน](docs/screenshots/guan-yu-back.png)
 
-เมืองชิงหลิวมีตลาดสามร้าน พ่อค้าแม่ค้า ชาวเมืองที่เดินตามตรอก โคมไฟไหวตามลมและหอคอยริมกำแพง กด **U** หรือเลือก **ฝึกง้าว → ดูท่าไม้ตาย** เพื่อดูคัตซีนมังกรหยก 12 วินาทีพร้อมเสียง กด Esc หรือแตะจอเพื่อข้ามแล้วกลับจุดเดิม
+เมืองชิงหลิวมีตลาดสามร้าน พ่อค้าแม่ค้า [ชาวเมือง](docs/screenshots/townsfolk-ingame.png)ที่เดินตามตรอก หอคอยริมกำแพง และ[ฉากที่ไหวตามลม](docs/screenshots/scenery.png) ทั้งโคม กันสาด ธง หญ้า และต้นไม้ กด **U** หรือเลือก **ฝึกง้าว → ดูท่าไม้ตาย** เพื่อดูคัตซีนมังกรหยก 12 วินาทีพร้อมเสียง กด Esc หรือแตะจอเพื่อข้ามแล้วกลับจุดเดิม
 
 ## เปิดเกม
 
@@ -102,6 +102,8 @@ blender -b art/guan_yu.blend --python-exit-code 1 -P art/check_poses.py
 blender -b art/guan_yu.blend --python-exit-code 1 -P art/turnaround.py
 blender -b art/guan_yu.blend --python-exit-code 1 -P art/turnaround.py -- --portrait
 ```
+
+อาคาร ต้นไม้ และของในฉากสร้างใหม่ได้ด้วย `blender -b --factory-startup --python-exit-code 1 -P art/scenery.py` ซึ่งเขียนทับ `art/scenery.blend` และไฟล์ใน `game/assets/scenery/`
 
 มังกรในคัตซีนสร้างใหม่ได้ด้วย `blender -b --factory-startup --python-exit-code 1 -P art/jade_dragon.py` ซึ่งเขียนทับ `art/jade_dragon.blend` และ GLB
 

@@ -6,6 +6,11 @@ const Hero = preload("res://scripts/guan_yu.gd")
 const City = preload("res://scripts/world.gd")
 const CENTER := Vector3(0, 0, 5.0)
 const DURATION := 12.0
+const DUSK := {
+	"zenith": [Color("5a6fa8"), Color("0b1a35")], "horizon": [Color("ffc48a"), Color("1d5a63")],
+	"peaks": [Color("8a5a72"), Color("0d2c3c")], "cloud_lit": [Color("ffd9ae"), Color("3f8f8c")],
+	"cloud_shade": [Color("c07a86"), Color("12304a")], "sun_glow": [Color("ffb060"), Color("1f7a68")],
+}
 @onready var hero: Hero = $Hero
 @onready var view: Camera3D = $Camera
 @onready var city: City = $City
@@ -27,15 +32,20 @@ func _ready() -> void:
 	dragon.position = CENTER
 	dragon.hide()
 	var sky := Environment.new()
-	sky.background_mode = Environment.BG_COLOR
-	sky.background_color = Color("e89660")
 	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	sky.ambient_light_color = Color("9cb6cd")
-	sky.ambient_light_energy = 0.59
+	sky.ambient_light_energy = 0.62
+	sky.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	sky.tonemap_white = 3.5
+	sky.glow_enabled = true
+	sky.glow_intensity = 0.55
+	sky.glow_bloom = 0.04
+	sky.adjustment_enabled = true
+	sky.adjustment_saturation = 1.1
 	sky.fog_enabled = true
 	sky.fog_light_color = Color("ffb079")
-	sky.fog_density = 0.018
 	view.environment = sky
+	city.sky.set_shader_parameter("sun", $Sun.basis.z)
 	view.make_current()
 	var overlay := CanvasLayer.new()
 	overlay.layer = 8
@@ -74,10 +84,14 @@ func _camera(t: float) -> void:
 	var charge := smoothstep(5.12, 6.33, t) * (1.0-smoothstep(8.31,9.75,t))
 	var burst := exp(-absf(t-8.16)*23)
 	$Jade.light_energy = charge*1.44 + 4.0*burst
-	$Sun.light_energy = 0.66-0.34*charge
-	view.environment.fog_density = 0.018 + 0.075*charge
+	$Sun.light_energy = 1.5-1.05*charge
+	view.environment.ambient_light_energy = 0.62-0.22*charge
+	view.environment.fog_density = 0.006 + 0.03*charge
 	view.environment.fog_light_color = Color("ffb079").lerp(Color("0e4d60"),charge)
-	view.environment.background_color = Color("e89660").lerp(Color("172743"),charge)
+	# The evening sky turns to jade night while the dragon gathers, and the lanterns take over.
+	city.art.skin.set_shader_parameter("glow", 1.0 + 1.8 * charge)
+	for paint: String in DUSK:
+		city.sky.set_shader_parameter(paint, DUSK[paint][0].lerp(DUSK[paint][1], charge))
 	curtain.color = Color(0.73,1,0.92,burst*0.58) if burst > 0.01 else Color(0.012,0.023,0.044,1.0-smoothstep(0,0.41,t)+smoothstep(11.24,11.98,t))
 
 func _process(delta: float) -> void:

@@ -80,12 +80,15 @@ func interact() -> void:
 	if page == -1:
 		visual.reset_pose()
 		visual.perform(&"Salute")
+		world.guest = player.position
+		world.keeper.talking = true
 	page += 1
 	last_line = LINES[page]
 	hud.show_line(last_line, page)
 
 func _end_dialog() -> void:
 	visual.reset_pose()
+	world.keeper.talking = false
 	page = -1
 	hud.show_line("", -1)
 	_journal()
@@ -304,5 +307,5 @@ func _physics_process(delta: float) -> void:
 
 func _follow() -> void:
 	rig.position = player.position + Vector3.UP * 0.95
-	hud.sync(world.field, player.position, rig.rotation.y, camera, World.KEEPER + Vector3.UP * 1.49, nearby())
+	hud.sync(world.field, player.position, rig.rotation.y, camera, World.KEEPER + Vector3.UP * 1.56, nearby())
 	hud.track_hero(camera.unproject_position(player.position + Vector3.UP * 1.62), visual.action)

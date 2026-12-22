@@ -296,6 +296,7 @@ func _run() -> void:
 	var initial := crowd[3].position
 	await _frames(130)
 	_check(crowd[3].position.distance_to(initial) > 0.3, "Pedestrian follows the lane")
+	await _check_residents()
 	_press(&"cinematic")
 	await _frames(15)
 	_check(paused and game.film != null and not game.hud.visible, "Cinematic takes over")
@@ -326,3 +327,57 @@ func _run() -> void:
 	OS.delay_msec(120)
 	await process_frame
 	quit(1 if failures else 0)
+
+func _check_residents() -> void:
+	var world := game.world
+	var crowd := world.street.people
+	var names := {world.keeper.person: true}
+	for actor in crowd:
+		names[actor.person] = true
+	_check(names.size() == 8, "Every resident is a different character")
+	for actor: Node3D in [world.keeper] + crowd:
+		_check(actor.find_children("*", "MeshInstance3D", true, false).size() == 1, "%s carries only its own mesh" % actor.person)
+	# A planted foot stays where it landed.
+	var guard := crowd[3]
+	var bones: Skeleton3D = guard.find_children("*", "Skeleton3D", true, false)[0]
+	var feet := [bones.find_bone("foot.L"), bones.find_bone("foot.R")]
+	_check(feet.min() >= 0, "Resident feet are rigged")
+	while guard.clip != "Walk" or guard.position.distance_to(guard.finish) < 2.0 or guard.position.distance_to(guard.start) < 0.6:
+		await _frames(1)
+	await _frames(20)
+	var slide := 0.0
+	var stance := 0
+	var stride := [INF, -INF]
+	var last: Array[Vector3] = [Vector3.INF, Vector3.INF]
+	for tick in 60:
+		await process_frame
+		for i in 2:
+			var local := bones.get_bone_global_pose(feet[i]).origin
+			var at := bones.global_transform * local
+			stride = [minf(stride[0], local.z), maxf(stride[1], local.z)]
+			if at.y < 0.073 and last[i].y < 0.073:
+				slide += Vector2(at.x - last[i].x, at.z - last[i].z).length()
+				stance += 1
+			last[i] = at
+	print("Resident stride %.3f m, stance slide %.4f m over %d samples" % [stride[1] - stride[0], slide, stance])
+	_check(stride[1] - stride[0] > 0.25, "Residents take real steps")
+	_check(stance > 20 and slide / stance < 0.004, "Planted feet do not skate")
+	# The keeper answers the player, then returns to the ledger.
+	var home := game.player.position
+	game.player.position = world.KEEPER + Vector3(1.2, 0, 0.9)
+	game.interact()
+	await _frames(60)
+	_check(world.keeper.clip == "Talk", "Keeper talks during dialogue")
+	_check(world.keeper.basis.z.angle_to(Vector3(1.2, 0, 0.9)) < 0.1, "Keeper faces the player")
+	game._end_dialog()
+	await _frames(60)
+	_check(world.keeper.clip == "Idle" and absf(world.keeper.rotation.y - world.KEEPER_YAW) < 0.05, "Keeper returns to the ledger")
+	game.player.position = home
+	game.open_menu("หยุดเกม")
+	await _frames(2)
+	var breeze := guard.breeze
+	var pose := bones.get_bone_global_pose(feet[0])
+	await _frames(20)
+	_check(guard.breeze == breeze and bones.get_bone_global_pose(feet[0]) == pose, "Residents and their cloth freeze in the menu")
+	game.open_menu("")
+	await _frames(2)

@@ -43,6 +43,30 @@ func _finger(index: int, at: Vector2, pressed: bool) -> void:
 	event.pressed = pressed
 	root.push_input(event)
 
+# Raised ground must stay out of reach, and hanging pieces must hold still where they are fixed.
+func _check_scenery() -> void:
+	var level := true
+	for x in range(-13, 14):
+		for z in range(-9, 10):
+			if game.world.field or Vector2((x - 7.4) / 4.25, (z - 1.0) / 3.4).length() > 1.0:
+				level = level and is_zero_approx(game.world.height(x, z))
+	_check(level, "Walkable ground is level")
+	_check(game.world.height(3.2, 1.0) < 0.01 and game.world.height(3.3, -1.8) < 0.01, "The mound starts behind its fence")
+	var pieces := game.world.art.meshes
+	for piece: String in ["Lantern", "BannerTeal", "BannerBlue", "Noren", "StallBuns", "Camphor", "Willow", "Reed", "Grass"]:
+		var arrays: Array = pieces[piece].surface_get_arrays(0)
+		var free := 0.0
+		for wind: Vector2 in arrays[Mesh.ARRAY_TEX_UV2]:
+			free = maxf(free, fposmod(wind.y, 1.0) if wind.y >= 0.99 else 0.0)
+		_check(free > 0.3, "%s moves in the wind" % piece)
+	for piece: String in ["BannerTeal", "Reed", "Camphor"]:
+		var arrays: Array = pieces[piece].surface_get_arrays(0)
+		for i in arrays[Mesh.ARRAY_VERTEX].size():
+			if arrays[Mesh.ARRAY_VERTEX][i].y < 0.02:
+				if fposmod(arrays[Mesh.ARRAY_TEX_UV2][i].y + 0.004, 1.0) > 0.03:
+					_check(false, "%s stays rooted" % piece)
+					break
+
 func _run() -> void:
 	game = SCENE.instantiate()
 	root.add_child(game)
@@ -95,6 +119,7 @@ func _run() -> void:
 	_key(KEY_ESCAPE)
 	_check(not paused and not hud.shade.visible, "Resume")
 	var population := game.world.get_child_count()
+	_check_scenery()
 	for i in 3:
 		player.position = Vector3(0, 0.01, -8.2)
 		await _walk("move_up", 10)
@@ -102,6 +127,7 @@ func _run() -> void:
 		await _frames(8)
 		_check(game.world.field, "No automatic re-entry")
 		if i == 0:
+			_check_scenery()
 			await _walk("move_up", 94)
 			_check(game.saw_cart and hud.objective.contains("ประตูใต้"), "Find the supply cart")
 			await _walk("move_down", 94)
