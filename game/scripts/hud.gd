@@ -7,6 +7,8 @@ signal camera_reset
 signal shadows_changed(enabled: bool)
 
 const MapView = preload("res://scripts/map.gd")
+const ActionButton = preload("res://scripts/action_button.gd")
+const GuanYu = preload("res://scripts/guan_yu.gd")
 const THAI := preload("res://assets/fonts/NotoSansThai.ttf")
 const INK := Color("132f34eb")
 const GOLD := Color("f7ce79")
@@ -14,17 +16,25 @@ const PAPER := Color("fff4d4")
 const MINT := Color("8ef4d2")
 const NAME := "กวนอู"
 const HP := 145
-const TRAINING := {
-	&"Attack": "ฟันกวาด", &"ReturnSlash": "ฟันย้อน", &"Cleave": "ผ่าลง",
-	&"Skill": "ง้าวผ่าธาร", &"Guard": "ตั้งรับ", &"Dodge": "หลบ",
-	&"Ready": "เตรียมรบ", &"Hit": "ถูกโจมตี", &"Defeat": "ล้มแล้วลุก",
-	&"Salute": "คำนับ", &"Victory": "ชนะศึก", &"Idle": "พักง้าว",
-	&"Combo": "คอมโบ 3 ฟัน", &"Movie": "ดูท่าไม้ตาย",
+const COMBAT := {
+	&"Attack": "ฟันกวาด", &"ReturnSlash": "ฟันย้อน", &"Cleave": "ผ่าลง", &"Combo": "คอมโบ 3 ฟัน",
+	&"Skill": "ง้าวผ่าธาร", &"Guard": "ตั้งรับ", &"Dodge": "หลบ", &"Movie": "ดูท่าไม้ตาย",
 }
+const EMOTIONS := {
+	&"Salute": "คำนับ", &"Victory": "ดีใจ", &"Ready": "ฮึกเหิม", &"Hit": "เจ็บ", &"Defeat": "หมดแรง",
+}
+# Label, key and colour. Attack is the large centre, the others fan out from left to top.
+const PADS := {
+	&"Attack": ["ฟัน", "J", Color("f0604d")],
+	&"Dodge": ["หลบ", "Space", Color("7fc8ff")],
+	&"Guard": ["ตั้งรับ", "L", Color("5b9df0")],
+	&"Skill": ["ผ่าธาร", "K", Color("45dba4")],
+	&"Movie": ["ไม้ตาย", "U", Color("ffc13d")],
+}
+const EMOTION_TINT := Color("e2795b")
 const ENERGY := 60
-const TOUCH_ACTIONS := [&"Attack", &"Skill"]
 const PAD_RADIUS := 76.0
-const ACTION_RADIUS := 35.0
+const ACTION_RADIUS := 30.0
 
 var small_map := MapView.new()
 var big_map := MapView.new()
@@ -34,8 +44,13 @@ var log_box := Button.new()
 var marker := Label.new()
 var prompt := Button.new()
 var toolbar := HBoxContainer.new()
-var moves := GridContainer.new()
-var touch_moves := HBoxContainer.new()
+var moves := VBoxContainer.new()
+var pads: Dictionary[StringName, ActionButton] = {}
+var emotions: Dictionary[StringName, ActionButton] = {}
+var tray := PanelContainer.new()
+var toggle := ActionButton.new()
+var balloon := ActionButton.new()
+var balloon_time := 0.0
 var dialog := Button.new()
 var shade := ColorRect.new()
 var menu := VBoxContainer.new()
@@ -98,9 +113,35 @@ func _ready() -> void:
 	toolbar.add_theme_constant_override("separation", 6)
 	for page: String in ["สถานะ", "แผนที่", "ฝึกง้าว", "ตั้งค่า"]:
 		_button(Button.new(), toolbar, page, menu_requested.emit.bind(page))
-	add_child(touch_moves)
-	for clip: StringName in TOUCH_ACTIONS:
-		_button(Button.new(), touch_moves, TRAINING[clip], motion_requested.emit.bind(clip))
+	for clip: StringName in PADS:
+		var pad := ActionButton.new()
+		pad.setup(clip, PADS[clip][0], PADS[clip][1], PADS[clip][2], false)
+		add_child(pad)
+		pads[clip] = pad
+		if clip == &"Guard":
+			pad.button_down.connect(Input.action_press.bind("guard"))
+			pad.button_up.connect(Input.action_release.bind("guard"))
+		pad.pressed.connect(motion_requested.emit.bind(clip))
+	toggle.setup(&"Emotions", "อารมณ์", "B", EMOTION_TINT, true)
+	add_child(toggle)
+	toggle.pressed.connect(toggle_emotions)
+	add_child(tray)
+	tray.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	tray.hide()
+	var faces := HBoxContainer.new()
+	faces.add_theme_constant_override("separation", 4)
+	tray.add_child(faces)
+	for clip: StringName in EMOTIONS:
+		var face := ActionButton.new()
+		face.setup(clip, EMOTIONS[clip], str(emotions.size() + 1), EMOTION_TINT, true)
+		faces.add_child(face)
+		emotions[clip] = face
+		face.pressed.connect(motion_requested.emit.bind(clip))
+	balloon.setup(&"", "", "", EMOTION_TINT, true)
+	balloon.mouse_filter = MOUSE_FILTER_IGNORE
+	balloon.size = Vector2(52, 52)
+	balloon.hide()
+	add_child(balloon)
 	_button(dialog, self, "", interact_requested.emit)
 	dialog.hide()
 	add_child(shade)
@@ -123,11 +164,8 @@ func _ready() -> void:
 	menu.add_child(details)
 	details.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	menu.add_child(moves)
-	moves.columns = 4
-	for clip: StringName in TRAINING:
-		var button := Button.new()
-		_button(button, moves, TRAINING[clip], motion_requested.emit.bind(clip))
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_move_group("ท่าต่อสู้", COMBAT, 4, GOLD)
+	_move_group("ท่าแสดงอารมณ์", EMOTIONS, 5, Color("ffb49c"))
 	menu.add_child(shadow_button)
 	shadow_button.text = "เงาจากแสงแดด"
 	shadow_button.custom_minimum_size.y = 46
@@ -148,6 +186,67 @@ func _button(item: Button, parent: Control, title: String, callback: Callable) -
 	item.custom_minimum_size = Vector2(52, 46)
 	item.pressed.connect(callback)
 
+func _move_group(title: String, clips: Dictionary, columns: int, tint: Color) -> void:
+	var label := Label.new()
+	label.text = title
+	label.add_theme_color_override("font_color", tint)
+	moves.add_child(label)
+	var grid := GridContainer.new()
+	grid.columns = columns
+	moves.add_child(grid)
+	for clip: StringName in clips:
+		var button := Button.new()
+		button.name = clip
+		_button(button, grid, clips[clip], motion_requested.emit.bind(clip))
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if clips == EMOTIONS:
+			var card: StyleBoxFlat = theme.get_stylebox("normal", "Button").duplicate()
+			card.bg_color = ActionButton.CREAM
+			card.border_color = EMOTION_TINT
+			button.add_theme_stylebox_override("normal", card)
+			button.add_theme_color_override("font_color", ActionButton.BROWN)
+
+func toggle_emotions() -> void:
+	tray.visible = not tray.visible
+	_show_controls()
+
+func _show_controls() -> void:
+	var free := not dialog.visible
+	if not free:
+		tray.hide()
+		balloon.hide()
+	for pad: ActionButton in pads.values():
+		pad.visible = free
+	toggle.visible = free
+	toggle.lit = tray.visible
+	toolbar.visible = free and not tray.visible
+
+func _place(button: ActionButton, center: Vector2, side: float) -> void:
+	button.size = Vector2.ONE * side
+	button.position = center - button.size / 2
+	if touch and button.key:
+		button.key = ""
+	button.queue_redraw()
+
+func show_emotion(clip: StringName) -> void:
+	balloon.id = clip
+	balloon_time = 1.8
+	balloon.queue_redraw()
+	tray.hide()
+	_show_controls()
+
+func _process(delta: float) -> void:
+	if not get_tree().paused:
+		balloon_time = maxf(0, balloon_time - delta)
+
+func track_hero(head: Vector2, action: StringName) -> void:
+	if action in GuanYu.COMBO or action == &"Skill" or action == &"Guard" or action == &"Dodge":
+		balloon_time = 0
+	balloon.visible = balloon_time > 0 and not dialog.visible
+	balloon.position = (head - Vector2(balloon.size.x / 2, balloon.size.y)).clamp(Vector2.ZERO, size - balloon.size)
+	for clip in pads:
+		pads[clip].lit = action == clip or (clip == &"Attack" and action in GuanYu.COMBO)
+
 func _layout() -> void:
 	var narrow := size.x < 980 or size.y < 550
 	if compact != narrow:
@@ -162,12 +261,27 @@ func _layout() -> void:
 	big_map.custom_minimum_size = Vector2.ONE * clampf(size.y - 212, 112, 270)
 	credits.custom_minimum_size = Vector2(minf(550, size.x - 68), minf(350, size.y - 130))
 	pad_center = Vector2(98, size.y - 99)
-	action_center = Vector2(size.x - 65, size.y - 73)
+	var zoom := 1.0 if compact else 1.2
+	var thumb := size - Vector2(58, 58) * zoom
+	_place(pads[&"Attack"], thumb, 88 * zoom)
+	for i in range(1, PADS.size()):
+		_place(pads[PADS.keys()[i]], thumb + Vector2.LEFT.rotated((i - 1) * PI / 6) * 116 * zoom, 56 * zoom)
+	_place(toggle, size - Vector2(200, 177) * zoom, 56 * zoom)
+	action_center = size - Vector2(244, 115) * zoom
+	var left := pad_center.x + PAD_RADIUS if touch else 12.0
+	var right := size.x - 206 * zoom
+	var side_length := clampf((right - left) / EMOTIONS.size() - 5, 44, 62 * zoom)
+	for face: ActionButton in emotions.values():
+		face.custom_minimum_size = Vector2.ONE * side_length
+		if touch:
+			face.key = ""
+	tray.reset_size()
+	var middle := size.x / 2
+	if touch:
+		middle = clampf(middle, left + tray.size.x / 2, maxf(left, right - tray.size.x / 2))
+	tray.position = Vector2(middle - tray.size.x / 2, size.y - tray.size.y - 8)
 	toolbar.reset_size()
 	toolbar.position = Vector2((size.x - toolbar.size.x) / 2, size.y - 56)
-	touch_moves.visible = touch and not dialog.visible
-	touch_moves.reset_size()
-	touch_moves.position = Vector2(size.x - touch_moves.size.x - 113, size.y - 97)
 	dialog.custom_minimum_size = Vector2(minf(538, size.x - 34), 58 if compact else 88)
 	dialog.reset_size()
 	dialog.position = Vector2((size.x - dialog.size.x) / 2, size.y - dialog.size.y - 9)
@@ -216,8 +330,7 @@ func sync(field: bool, point: Vector3, yaw: float, camera: Camera3D, npc: Vector
 
 func show_line(line: String, page: int) -> void:
 	dialog.visible = page >= 0
-	toolbar.visible = page < 0
-	touch_moves.visible = touch and page < 0
+	_show_controls()
 	quest.visible = page < 0
 	log_box.visible = page < 0
 	if dialog.visible:
@@ -238,10 +351,10 @@ func show_menu(page: String) -> void:
 	reset.visible = page == "ตั้งค่า"
 	credits_button.visible = reset.visible
 	credits.visible = page == "เครดิต"
-	details.visible = not credits.visible
+	details.visible = not credits.visible and not (moves.visible and compact)
 	match page:
 		"ฝึกง้าว":
-			details.text = "แตะชื่อท่าเพื่อลองใช้ง้าวมังกรเขียว" if touch else "J ฟัน   C คอมโบ   K ง้าวผ่าธาร   U คัตซีน   L ตั้งรับ   Space หลบ"
+			details.text = "แตะชื่อท่าเพื่อลองเล่น" if touch else "J ฟัน   C คอมโบ   K ง้าวผ่าธาร   U ไม้ตาย   L ตั้งรับ   Space หลบ   B อารมณ์"
 		"เครดิต":
 			credits.text = "Three Kingdoms Endless War\n\nGodot Engine\n" + Engine.get_license_text()
 			credits.text += "\nNoto Sans Thai\n" + FileAccess.get_file_as_string("res://assets/fonts/OFL.txt")
@@ -263,12 +376,15 @@ func enable_touch() -> void:
 		_layout()
 
 func motion_at(point: Vector2) -> StringName:
-	if touch_moves.visible and not shade.visible:
-		for i in TOUCH_ACTIONS.size():
-			var button: Button = touch_moves.get_child(i)
-			if button.get_global_rect().has_point(point):
-				return TOUCH_ACTIONS[i]
+	if shade.visible:
+		return &""
+	for button: ActionButton in pads.values() + emotions.values() + [toggle]:
+		if button.is_visible_in_tree() and button._has_point(point - button.global_position):
+			return button.id
 	return &""
+
+func talk_visible() -> bool:
+	return touch and nearby and not shade.visible
 
 func _draw() -> void:
 	var font := get_theme_default_font()
@@ -303,7 +419,8 @@ func _draw() -> void:
 			var tip := pad_center + dir * 64
 			draw_colored_polygon(PackedVector2Array([tip, tip - dir * 12 + dir.orthogonal() * 9, tip - dir * 12 - dir.orthogonal() * 9]), PAPER)
 		draw_circle(pad_center + stick * 47, 25, Color("ffefc8bf"), true, -1, true)
+	if not talk_visible():
+		return
 	draw_circle(action_center, ACTION_RADIUS, INK, true, -1, true)
 	draw_circle(action_center, ACTION_RADIUS, GOLD, false, 2, true)
-	var caption := "คุย" if nearby else "เป้าหมาย"
-	draw_string(font, action_center + Vector2(-32, 6), "ต่อ" if dialog.visible else caption, HORIZONTAL_ALIGNMENT_CENTER, 64, 18 if nearby else 14, GOLD if nearby else PAPER)
+	draw_string(font, action_center + Vector2(-32, 6), "ต่อ" if dialog.visible else "คุย", HORIZONTAL_ALIGNMENT_CENTER, 64, 18, GOLD)

@@ -23,12 +23,12 @@ joint('beard','head',(0,.855,.193))
 joint('skirt','pelvis',(0,.449,0))
 joint('sash','pelvis',(.145,.445,.176))
 joint('scarf','head',(0,1.091,-.236))
+joint('cape','spine',(0,.861,-.154))
 joint('pole','spine',(0,.631,.346))
-joint('tassel','pole',(.358,.496,.346))
-joint('edge','pole',(.912,.7,.346))
-joint('heel','pole',(.508,.55,.346))
+joint('edge','pole',(1.156,.847,.346))
+joint('heel','pole',(.636,.5522,.346))
 for side, s in [('L',1),('R',-1)]:
-    joint('eye.'+side,'head',(.086*s,1.039,.205))
+    joint('eye.'+side,'head',(.086*s,.976,.205))
     joint('arm.'+side,'spine',(.285*s,.788,.006))
     joint('forearm.'+side,'arm.'+side,(.389*s,.596,.025))
     joint('hand.'+side,'pole',(.466*s,.426,.032))
@@ -62,9 +62,9 @@ def bend(a,b,length,hint):
 
 
 # Key poses: frame, shaft elevation, pole height, torso yaw, lean, crouch, pole yaw, side shift.
-BLADE_LIMITS = ((-.677,0,0),(.508,-.081,0),(.598,-.112,0),(.671,-.114,0),
-                (.781,-.08,0),(.835,-.046,0),(.931,.128,0),(.67,.18,0))
-HOME = (34,.552,0,0,0,0,0)
+BLADE_LIMITS = ((-.677,0,0),(.27,-.092,0),(.27,.092,0),(.636,-.079,0),(.884,-.088,0),(.984,-.08,0),
+                (1.032,-.06,0),(1.072,-.024,0),(1.102,.024,0),(1.156,.216,0),(.798,.18,0))
+HOME = (34,.647,-9,0,0,6,.036)
 READY = (18,.514,-17,6,-.045,-4,.022)
 ACTIONS = {
     'Idle': [(0,*HOME),(90,*HOME)],
@@ -135,6 +135,7 @@ def pose(action, tick):
     sway = 0.
     pelvis_twist = yaw*.36
     if gait:
+        twist, shift = 0., 0.
         # The loaded hip leads while the opposite shoulder carries the pole.
         lean = (8 if action=='Run' else 3) + 1.25*cos(2*phase-.5)
         sway = (.018 if action=='Run' else .029)*cos(phase)
@@ -144,7 +145,7 @@ def pose(action, tick):
         low = -.029*gait - .016*gait*cos(2*phase+.55)
         if action == 'Stroll':
             low = -.014 + .012*cos(2*phase-.4)
-        high += .013*gait*sin(2*phase-.4)
+        high = .569 + .013*gait*sin(2*phase-.4)
         bow = -1.2*sin(phase*2-.15)
     elif action in ('Attack','ReturnSlash','Cleave','Skill'):
         sway = .042*sin(radians(yaw+17))
@@ -162,12 +163,12 @@ def pose(action, tick):
     pelvis = frame(REST['pelvis'],pelvis_twist,offset=(sway,low,0))
     spine = pelvis @ frame(REST['spine'],yaw-pelvis_twist,lean)
     neck = spine @ frame(REST['neck'],-yaw*.31,-lean*.37)
-    head = neck @ frame(REST['head'],-yaw*.41,bow-lean*.27+.85*breath)
+    tilt = 5 if action == 'Idle' else 0
+    head = neck @ frame(REST['head'],-yaw*.41,bow-lean*.27+.85*breath,tilt)
     pole = spine @ frame(REST['pole'],twist,-lean,angle,(shift,high-.545,.019 if action=='Guard' else 0))
     # Keep both ends above the ground even between the authored crouch poses.
     lowest = min((pole @ (REST['pole'] + vec(p))).y for p in BLADE_LIMITS)
-    # Allow room for the hanging silk below the dragon's chin when kneeling.
-    pole.translation.y += max(.035-lowest, .186-(pole @ REST['tassel']).y, 0)
+    pole.translation.y += max(.035-lowest, 0)
     result = {
         'root':Matrix.Identity(4), 'pelvis':pelvis,'spine':spine,'neck':neck,'head':head,
         'pole':pole, 'edge':pole,'heel':pole,
@@ -175,12 +176,12 @@ def pose(action, tick):
         'sash':pelvis @ frame(REST['sash'],5*breath,-5-gait*9+6*sin(phase-1.05),-.17*yaw),
         'skirt':pelvis @ frame(REST['skirt'],-.1*yaw,2*gait*breath,2*gait*cos(phase)),
         'scarf':head @ frame(REST['scarf'],4*breath,3+gait*12+6*sin(phase-1.15)),
-        'tassel':pole @ frame(REST['tassel'],0,9*breath,90-angle+9*sin(phase-.4)),
+        'cape':spine @ frame(REST['cape'],3*breath-yaw*.12,5+gait*10+4*sin(phase-.8)-min(0,lean)),
     }
     for s, side in [(1,'L'),(-1,'R')]:
         eye = 'eye.'+side
         blink = (action=='Idle' and 54<=tick<=57) or (action=='Defeat' and 17<tick<58) or (action=='Hit' and tick<8)
-        eye_scale = Matrix.Diagonal((1.,.09 if blink else 1.,1.,1.))
+        eye_scale = Matrix.Diagonal((1.,.55 if blink else 1.,1.,1.))
         result[eye] = head @ Matrix.Translation(REST[eye]) @ eye_scale @ Matrix.Translation(-REST[eye])
         a, e, hand = ['%s.%s' % (part,side) for part in ('arm','forearm','hand')]
         socket = REST['pole'] + vec((s*.202,0,0))

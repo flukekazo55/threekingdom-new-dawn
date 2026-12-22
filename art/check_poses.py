@@ -4,14 +4,27 @@ import numpy as np
 
 scene = bpy.context.scene
 rig = bpy.data.objects['General']
-objects = [bpy.data.objects[name] for name in ('GuanYu', 'GreenDragon')]
+objects = [bpy.data.objects[name] for name in ('GuanYu', 'Cloak', 'GreenDragon')]
 assert bpy.data.images['JadeAndGold'].packed_file, 'Missing packed atlas'
 assert len(bpy.data.actions) == 15, 'Incomplete motion library'
 positions = {}
 for obj in objects:
     assert all(len(v.groups) == 1 and abs(v.groups[0].weight - 1) < .001
                for v in obj.data.vertices), f'Invalid skin weights on {obj.name}'
+    obj.data.calc_loop_triangles()
+    triangles = len(obj.data.loop_triangles)
+    budget = {'GuanYu': 8000, 'Cloak': 1500, 'GreenDragon': 2400}[obj.name]
+    assert 0 < triangles <= budget, f'{obj.name} has {triangles} triangles (budget {budget})'
+    print(obj.name, triangles, 'triangles')
     positions[obj.name] = np.empty((len(obj.data.vertices), 3), dtype=np.float32)
+
+# Test the actual steel in bind space. The blade and trail sockets share the pole transform.
+weapon = bpy.data.objects['GreenDragon']
+pole_group = weapon.vertex_groups['pole'].index
+steel = [v.co for v in weapon.data.vertices if v.groups[0].group == pole_group]
+for socket in ('edge', 'heel'):
+    tip = rig.data.bones[socket].head_local
+    assert min((v-tip).length for v in steel) < .0001, f'{socket} socket misses the blade'
 
 graph = bpy.context.evaluated_depsgraph_get()
 frames = 0

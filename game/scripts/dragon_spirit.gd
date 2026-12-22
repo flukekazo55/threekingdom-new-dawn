@@ -1,13 +1,13 @@
 extends Node3D
 
-const Shapes = preload("res://scripts/primitives.gd")
-const SILVER := Color("fff7dc")
+const Model = preload("res://assets/spirits/jade_dragon.glb")
 const GOLD := Color("ffc65c")
-const JADE := Color("079e83")
 const MINT := Color("65ffe1")
-const SEGMENTS := 82
-var head := Node3D.new()
-var scales := MultiMesh.new()
+const LEGS := {"leg_FL": 0.0, "leg_BR": 0.6, "leg_FR": PI, "leg_BL": PI + 0.6}
+var skeleton: Skeleton3D
+# Distance of every bone behind the nose in the straight rest pose.
+var offsets := PackedFloat32Array()
+var order: Array = []
 var sparks := MultiMesh.new()
 var ring := MeshInstance3D.new()
 
@@ -31,31 +31,25 @@ func _batch(batch: MultiMesh, count: int, luminous: bool) -> void:
 	add_child(view)
 
 func _ready() -> void:
-	add_child(head)
-	var art := Shapes.new(10)
-	art.ball(Vector3.ZERO, Vector3(0.46, 0.36, 0.52), JADE)
-	art.ball(Vector3(0, 0.01, 0.24), Vector3(0.37, 0.17, 0.39), GOLD)
-	art.ball(Vector3(0, -0.114, 0.22), Vector3(0.28, 0.078, 0.34), Color("511d24"))
-	art.ball(Vector3(0, -0.161, 0.21), Vector3(0.312, 0.083, 0.361), GOLD)
-	for s in [-1, 1]:
-		art.ball(Vector3(0.135*s, 0.074, 0.182), Vector3(0.116, 0.095, 0.11), Color("092d39"))
-		art.ball(Vector3(0.146*s, 0.078, 0.216), Vector3.ONE * 0.066, Color("ffdd65"))
-		art.ball(Vector3(0.154*s, 0.129, 0.137), Vector3(0.233, 0.065, 0.129), GOLD, Vector3(0, s*28, s*24))
-		art.tube(Vector3(0.138*s, 0.219, -0.117), Vector3(0.106, 0.477, 0.106), GOLD, Vector3(-52, 0, -19*s), Shapes.Shape.TIP)
-		art.tube(Vector3(0.175*s, 0.289, -0.153), Vector3(0.049, 0.191, 0.049), GOLD, Vector3(10, 0, -12*s), Shapes.Shape.TIP)
-		art.ball(Vector3(0.087*s, 0.056, 0.394), Vector3.ONE*0.05, Color("153733"))
-		art.tube(Vector3(0.102*s, -0.086, 0.324), Vector3(0.05, 0.113, 0.05), SILVER, Vector3(180, 0, 0), Shapes.Shape.TIP)
-		for i in 5:
-			art.tube(Vector3(s*0.185, 0.119-0.062*i, -0.114), Vector3(0.103, 0.39, 0.135), MINT if i%2 else GOLD, Vector3(-55-15*i, 0, -26*s), Shapes.Shape.TIP)
-		var prev := Vector3(s*0.1, -0.01, 0.37)
-		for i in range(1, 16):
-			var u := i/15.0
-			var p := Vector3(s*(0.1+0.36*u), -0.01+0.074*sin(6*u), 0.37-0.74*u*u)
-			var d := p-prev
-			art.tube((p+prev)*0.5, Vector3(0.014,d.length()+0.01,0.014), GOLD, Basis(Quaternion(Vector3.UP,d.normalized())).get_euler()*180/PI)
-			prev = p
-	art.build(head, false)
-	_batch(scales, SEGMENTS*3, false)
+	var model := Model.instantiate()
+	add_child(model)
+	skeleton = model.find_children("*", "Skeleton3D")[0]
+	for bone in skeleton.get_bone_count():
+		offsets.append(maxf(0.0, -skeleton.get_bone_rest(bone).origin.z))
+	order = range(offsets.size())
+	order.sort_custom(func(a: int, b: int) -> bool: return offsets[a] < offsets[b])
+	var body: MeshInstance3D = skeleton.find_children("*", "MeshInstance3D")[0]
+	# Bones move far from the rest bounds during the flight.
+	body.custom_aabb = AABB(Vector3(-20, -5, -20), Vector3(40, 15, 40))
+	var skin: StandardMaterial3D = body.mesh.surface_get_material(0).duplicate()
+	skin.vertex_color_use_as_albedo = true
+	skin.cull_mode = BaseMaterial3D.CULL_DISABLED
+	skin.roughness = 0.42
+	skin.metallic = 0.0
+	skin.rim_enabled = true
+	skin.rim = 0.35
+	skin.rim_tint = 0.4
+	body.material_override = skin
 	_batch(sparks, 150, true)
 	var torus := TorusMesh.new()
 	torus.inner_radius = 0.96
@@ -72,35 +66,70 @@ func _path(t: float) -> Vector3:
 	var angle := (t-6.0)*3.2
 	var launch := maxf(0.0,t-7.78)
 	angle -= 3.2 * launch * smoothstep(0.0, 0.49, launch)
-	var radius := 1.06 + 0.21*sin(3.0*t)
+	var radius := 1.2 + 0.15*sin(3.0*t)
 	var height := 0.75 + 0.38*sin(4*t) + smoothstep(5.6,7.3,t)*1.08
 	height = lerpf(height, 1.52, smoothstep(7.54, 8.14, t))
 	return Vector3(radius*sin(angle), height, radius*cos(angle)) + Vector3(-0.2, 0.14, 4.2)*launch*launch
 
-func launch_stretch(t: float) -> float:
-	# Cover the widening gaps between scale centres as the dragon accelerates.
-	return maxf(0, t - 8.2) * 0.16
+func _hinge(at: Vector3, angle: float) -> Transform3D:
+	var turn := Basis(Vector3.RIGHT, angle)
+	return Transform3D(turn, at - turn*at)
+
+func _frame(t: float) -> Transform3D:
+	var at := _path(t)
+	return Transform3D(Basis.looking_at((_path(t+0.01)-at).normalized(), Vector3.UP, true), at)
+
+func _spine(t: float, size: float) -> Array[Transform3D]:
+	# Walk back along the flight path by distance so the body never stretches.
+	var frames: Array[Transform3D] = []
+	frames.resize(offsets.size())
+	var time := t
+	var travelled := 0.0
+	var at := _path(time)
+	for bone: int in order:
+		var distance := offsets[bone]*size
+		while travelled < distance:
+			var before := _path(time-0.004)
+			var gap := at.distance_to(before)
+			var part := minf(1.0, (distance-travelled)/maxf(gap, 0.00001))
+			time -= 0.004*part
+			at = _path(time)
+			travelled += gap*part
+		frames[bone] = _frame(time)
+	return frames
 
 func display(t: float) -> void:
 	visible = t > 5.35 and t < 9.56
 	if not visible:
 		return
-	var reveal := smoothstep(5.35, 6.12, t) * (1.0 - smoothstep(8.43, 9.16, t))
-	var position_now := _path(t)
-	head.position = position_now
-	head.basis = Basis.looking_at((_path(t+0.01)-position_now).normalized(), Vector3.UP, true).scaled(Vector3.ONE*maxf(0.001,reveal))
-	for i in SEGMENTS:
-		var u := i/float(SEGMENTS)
-		var time := t-u*1.45
-		var at := _path(time)
-		var width := 0.322 * (1.0-u*u) * reveal
-		var along := Basis.looking_at((_path(time+0.01)-at).normalized(),Vector3.UP,true)
-		scales.set_instance_transform(3*i,Transform3D(along.scaled_local(Vector3(width,width,0.24+launch_stretch(time))),at))
-		scales.set_instance_color(3*i, JADE if i%4 else Color("1ac4a0"))
-		scales.set_instance_transform(3*i+1,Transform3D(along.scaled_local(Vector3(width*0.65,width*0.54,0.21)),at-along.y*width*0.284))
-		scales.set_instance_color(3*i+1,GOLD)
-		scales.set_instance_transform(3*i+2,Transform3D((along * Basis(Vector3.RIGHT,-0.6)).scaled_local(Vector3(width*0.19,width*0.71,width*0.26)),at+along.y*width*0.53))
-		scales.set_instance_color(3*i+2,MINT)
+	var reveal := smoothstep(5.35, 6.12, t) * (1.0 - smoothstep(8.6, 9.3, t))
+	var size := maxf(0.001, reveal)
+	var frames := _spine(t, size)
+	var roar := 0.1 + 0.05*sin(t*5.0) + 0.42*smoothstep(7.5, 7.8, t)
+	var face := frames[skeleton.find_bone("head")]
+	var camera := get_viewport().get_camera_3d()
+	if camera:
+		# Glance towards the viewer without breaking the neck.
+		var gaze := (to_local(camera.global_position) - face.origin).normalized()
+		var turn := minf(face.basis.z.angle_to(gaze), 0.6)
+		var axis := face.basis.z.cross(gaze)
+		if axis.length() > 0.01:
+			face.basis = Basis(axis.normalized(), turn) * face.basis
+	for bone in offsets.size():
+		var title := skeleton.get_bone_name(bone)
+		var rest := skeleton.get_bone_rest(bone)
+		var frame := frames[bone]
+		var pivot := Vector3(0, 0, -offsets[bone])
+		var bend := Transform3D.IDENTITY
+		if title == "head" or title == "jaw":
+			frame = face
+			pivot = Vector3.ZERO
+		if title == "jaw":
+			bend = _hinge(rest.origin, roar)
+		elif LEGS.has(title):
+			bend = _hinge(rest.origin, 0.25 + 0.42*sin(t*7.0 + LEGS[title]))
+		frame.basis = frame.basis.scaled(Vector3.ONE*size)
+		skeleton.set_bone_pose(bone, frame * Transform3D(Basis.IDENTITY, -pivot) * bend * rest)
 	var pulse := clampf((t-8.12)/0.86,0,1)
 	ring.visible = pulse > 0 and pulse < 1
 	ring.position.y = 0.068
@@ -110,6 +139,6 @@ func display(t: float) -> void:
 		var angle := i*2.4+t*2.0
 		var at := Vector3(cos(angle),0,sin(angle))*(0.6+amount+3*pulse)
 		at.y = 2.73*amount
-		var size := (0.016+0.018*sin(pulse*PI))*sin(amount*PI)*reveal
-		sparks.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(size,size*3,size)),at))
+		var mote := (0.016+0.018*sin(pulse*PI))*sin(amount*PI)*reveal
+		sparks.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(mote,mote*3,mote)),at))
 		sparks.set_instance_color(i, GOLD if i%3 else MINT)

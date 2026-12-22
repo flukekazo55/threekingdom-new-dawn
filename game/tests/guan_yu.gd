@@ -37,21 +37,33 @@ func _touch(index: int, point: Vector2, pressed: bool) -> void:
 	event.pressed = pressed
 	root.push_input(event)
 
+func _check_dragon(dragon: Node3D) -> void:
+	var bones: Skeleton3D = dragon.skeleton
+	var worst := 0.0
+	for t: float in [6.3, 7.0, 7.9, 8.4]:
+		dragon.display(t)
+		for i in range(1, 41):
+			var a := bones.get_bone_pose(bones.find_bone("spine_%02d" % (i-1))).origin
+			var b := bones.get_bone_pose(bones.find_bone("spine_%02d" % i)).origin
+			worst = maxf(worst, absf(a.distance_to(b) - 0.12))
+	_check(dragon.visible and worst < 0.012, "Dragon body stays whole along the flight path")
+	for leg: String in dragon.LEGS:
+		_check(bones.find_bone(leg) >= 0, "Dragon has " + leg)
+
 func _check_skin() -> void:
 	var skeleton := hero.skeleton
 	var pole := skeleton.find_bone("pole")
 	var left := skeleton.find_bone("hand.L")
 	var right := skeleton.find_bone("hand.R")
-	var tassel := skeleton.find_bone("tassel")
+	var cape := skeleton.find_bone("cape")
+	_check(cape >= 0 and skeleton.get_bone_parent(cape) == skeleton.find_bone("spine"), "Cloak attached at the shoulders")
 	var feet := [skeleton.find_bone("foot.L"), skeleton.find_bone("foot.R")]
 	_check(skeleton.get_bone_parent(left) == pole and skeleton.get_bone_parent(right) == pole, "Both grips follow the pole")
 	_check(skeleton.get_node("GreenDragon").get_parent() == skeleton, "Guandao uses the player skeleton")
-	_check(tassel >= 0 and skeleton.get_bone_parent(tassel) == pole, "Tassel is attached to the guandao")
 	var clips := hero.animator.get_animation_list()
 	_check(clips.size() == 15, "Fifteen motions in the Web asset")
 	var worst_grip := 0.0
-	var lowest_tassel := INF
-	var worst_anchor := 0.0
+	var worst_edge := 0.0
 	var lowest := INF
 	for clip in clips:
 		hero.animator.play(clip, 0.0)
@@ -66,10 +78,8 @@ func _check_skin() -> void:
 			worst_grip = maxf(worst_grip, absf(a.distance_to(b) - 0.404))
 			worst_grip = maxf(worst_grip, ((a + b) / 2.0).distance_to(pivot.origin))
 			var tip := skeleton.get_bone_global_pose(hero.edge).origin
-			var knot := skeleton.get_bone_global_pose(tassel).origin
-			var collar := pivot.origin + (a - b).normalized() * 0.358
-			worst_anchor = maxf(worst_anchor, absf(knot.distance_to(collar) - 0.135))
-			lowest_tassel = minf(lowest_tassel, knot.y - 0.171)
+			var expected_tip := pivot * Vector3(1.156, 0.216, 0.0)
+			worst_edge = maxf(worst_edge, tip.distance_to(expected_tip))
 			var spike := pivot.origin + (b - a).normalized() * 0.677
 			lowest = minf(lowest, minf(spike.y, tip.y))
 			for foot: int in feet:
@@ -79,11 +89,116 @@ func _check_skin() -> void:
 			spread = maxf(spread, first.distance_to(tip))
 		_check(duration > 0.3 and spread > 0.015, "Moving blade in " + clip)
 	_check(worst_grip < 0.003, "Wrist alignment across all clips")
-	_check(worst_anchor < 0.003, "Tassel knot stays at the dragon's jaw")
-	_check(lowest_tassel >= 0.0, "Tassel clears the floor when the pole is lowered")
+	_check(worst_edge < 0.003, "Trail follows the new crescent tip")
 	_check(lowest >= -0.003, "Boots and ends of the pole stay above ground")
 	print("Rig sample: grip error ", worst_grip, " m, lowest point ", lowest, " m")
 	hero.reset_pose()
+
+func _menu_move(clip: StringName) -> Button:
+	return game.hud.moves.find_child(clip, true, false)
+
+func _tap(button: Button) -> void:
+	var at := button.get_global_rect().get_center()
+	_touch(7, at, true)
+	_touch(7, at, false)
+
+func _check_controls() -> void:
+	var hud := game.hud
+	for clip: StringName in hud.EMOTIONS:
+		hero.reset_pose()
+		_tap(hud.toggle)
+		_check(hud.tray.visible and not hud.toolbar.visible, "Emotion tray opens")
+		await process_frame
+		_tap(hud.emotions[clip])
+		_check(hero.action == clip or (clip == &"Ready" and hero.ready_time > 0), "Emotion " + clip)
+		await _frames(2)
+		_check(hud.balloon.visible and hud.balloon.id == clip and not hud.tray.visible, "Balloon " + clip)
+	_tap(hud.pads[&"Attack"])
+	await _frames(2)
+	_check(hero.action == &"Attack" and not hud.balloon.visible, "Attack interrupts an emotion")
+	hero.reset_pose()
+	var guard := hud.pads[&"Guard"].get_global_rect().get_center()
+	_touch(4, guard, true)
+	await _frames(85)
+	_check(hero.action == &"Guard" and hud.pads[&"Guard"].lit, "Guard holds under the finger")
+	_touch(4, guard, false)
+	await _frames(44)
+	_check(hero.action == &"" and not Input.is_action_pressed("guard"), "Guard releases with the finger")
+	_tap(hud.pads[&"Movie"])
+	_check(game.film != null, "Ultimate button plays the film")
+	_press(&"pause_game")
+	await _frames(2)
+
+func _check_cloak() -> void:
+	var fabric := hero.cloth[0]
+	_check(hero.cloth.size() == 2 and hero.cloak.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2] != null, "Cloak carries its flow map")
+	var before := hero.wind_phase
+	await _frames(20)
+	_check(hero.wind_phase != before and fabric.get_shader_parameter("phase") == hero.wind_phase, "Breeze blows while idle")
+	_press(&"guard")
+	Input.action_press("guard")
+	await _frames(60)
+	before = hero.wind_phase
+	await _frames(10)
+	_check(hero.action == &"Guard" and hero.wind_phase != before, "Cloak keeps moving in a held guard")
+	Input.action_release("guard")
+	await _frames(60)
+	Input.action_press("sprint")
+	Input.action_press("move_up")
+	var jump := 0.0
+	var last := hero.pull.duplicate()
+	var stream := 0.0
+	for i in 150:
+		if i == 45:
+			var bone := hero.skeleton.get_bone_global_pose(hero.cape).basis
+			stream = -(bone.inverse() * hero.pull[1]).z
+			Input.action_release("move_up")
+			Input.action_release("sprint")
+			_press(&"combo")
+		await physics_frame
+		for k in 3:
+			if i > 45:
+				jump = maxf(jump, hero.pull[k].distance_to(last[k]))
+			_check(hero.pull[k].is_finite() and hero.pull[k].length() < 0.6, "Cloak stays attached")
+		last = hero.pull.duplicate()
+	_check(stream > 0.2, "Cloak streams behind a run: %.2f" % stream)
+	_check(jump < 0.2, "Cloak never snaps between combo cuts: %.2f" % jump)
+	print("Cloak: stream %.2f m, largest step %.3f m" % [stream, jump])
+	game.player.position = Vector3(0, 0, 5.5)
+	hero.rotation.y = 0
+	await _frames(60)
+
+func _check_layout() -> void:
+	var hud := game.hud
+	var old := root.size
+	for screen: Vector2i in [Vector2i(667, 375), Vector2i(844, 390), Vector2i(960, 540), Vector2i(1024, 768), Vector2i(1280, 720)]:
+		root.size = screen
+		await _frames(3)
+		hud.show_objective()
+		for open: bool in [false, true]:
+			if hud.tray.visible != open:
+				hud.toggle_emotions()
+			await _frames(2)
+			var boxes: Dictionary[String, Rect2] = {"quest": hud.quest.get_global_rect(), "log": hud.log_box.get_global_rect()}
+			boxes["talk"] = Rect2(hud.action_center - Vector2.ONE * 30, Vector2.ONE * 60)
+			boxes["stick"] = Rect2(hud.pad_center - Vector2.ONE * 76, Vector2.ONE * 152)
+			for button: Button in hud.pads.values() + hud.emotions.values() + [hud.toggle] + hud.toolbar.get_children():
+				if button.is_visible_in_tree():
+					boxes[button.text if button.text else button.caption] = button.get_global_rect()
+			var names := boxes.keys()
+			for i in names.size():
+				var a := boxes[names[i]]
+				_check(Rect2(Vector2.ZERO, screen).encloses(a) and minf(a.size.x, a.size.y) >= 44, "%s fits %s %s" % [names[i], screen, a])
+				for j in range(i + 1, names.size()):
+					var b := boxes[names[j]]
+					# Round pads may share empty corners.
+					var hit := a.intersects(b)
+					if hit and is_equal_approx(a.size.x, a.size.y) and is_equal_approx(b.size.x, b.size.y):
+						hit = a.get_center().distance_to(b.get_center()) < (a.size.x + b.size.x) / 2 - 0.5
+					_check(not hit, "%s overlaps %s at %s" % [names[i], names[j], screen])
+	hud.toggle_emotions()
+	root.size = old
+	await _frames(3)
 
 func _run() -> void:
 	game = SCENE.instantiate()
@@ -150,8 +265,7 @@ func _run() -> void:
 	for clip: StringName in [&"Hit", &"Defeat", &"Victory", &"Salute"]:
 		_press(&"training")
 		_check(paused and game.hud.moves.visible, "Practice menu")
-		var slot := game.hud.TRAINING.keys().find(clip)
-		game.hud.moves.get_child(slot).pressed.emit()
+		_menu_move(clip).pressed.emit()
 		_check(not paused and hero.action == clip, "Practice " + clip)
 		await _frames(168)
 		_check(hero.action == &"", "Control returns after " + clip)
@@ -164,7 +278,7 @@ func _run() -> void:
 	game.hud.enable_touch()
 	await process_frame
 	var stick := game.hud.pad_center + Vector2.UP * 54
-	var swing: Button = game.hud.touch_moves.get_child(0)
+	var swing: Button = game.hud.pads[&"Attack"]
 	var strike := swing.get_global_rect().get_center()
 	_touch(2, stick, true)
 	_touch(5, strike, true)
@@ -173,6 +287,9 @@ func _run() -> void:
 	_check(game.move_finger == 2 and hero.queued == 0, "Lifting the attack finger does not repeat")
 	_touch(2, stick, false)
 	_check(game.move_finger == -1 and game.hud.stick == Vector2.ZERO, "Stick releases during the swing")
+	await _frames(60)
+	await _check_controls()
+	await _check_layout()
 	var start := game.player.position
 	var crowd := game.world.street.people
 	_check(crowd.size() == 7, "Three vendors and four pedestrians")
@@ -191,13 +308,16 @@ func _run() -> void:
 	_check(not paused and game.film == null and game.camera.current and game.hud.visible, "Skip restores play")
 	_check(start.distance_to(game.player.position) < 0.01, "Skip preserves player position")
 	_press(&"training")
-	game.hud.moves.get_child(game.hud.TRAINING.keys().find(&"Movie")).pressed.emit()
+	_menu_move(&"Movie").pressed.emit()
 	await _frames(430)
 	_check(game.film != null and game.film.get_node("Hero").action == &"Skill", "Ultimate in progress")
+	_check_dragon(game.film.dragon)
 	await _frames(320)
 	_check(not paused and game.film == null and game.camera.current and game.world.visible, "Natural completion")
 	_press(&"swing")
 	_check(hero.action == &"Attack", "Input after cutscene")
+	await _frames(120)
+	await _check_cloak()
 	print("Guan Yu: %d checks, %d failures" % [count,failures])
 	game.queue_free()
 	await process_frame

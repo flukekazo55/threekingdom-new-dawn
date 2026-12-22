@@ -9,6 +9,7 @@ const RUN_SPEED := 6.0
 const MOVES := {
 	"combo": &"Combo", "swing": &"Attack", "skill": &"Skill", "guard": &"Guard",
 	"dodge": &"Dodge", "salute": &"Salute", "victory": &"Victory",
+	"cheer_ready": &"Ready", "act_hurt": &"Hit", "act_tired": &"Defeat",
 }
 const LINES := [
 	"เสบียงยังมาไม่ถึงหมู่บ้านเลย",
@@ -31,6 +32,7 @@ var saw_cart := false
 var last_line := ""
 var move_finger := -1
 var camera_finger := -1
+var guard_finger := -1
 var rotating := false
 
 func _ready() -> void:
@@ -58,7 +60,7 @@ func _journal() -> void:
 			task = "กลับหมู่บ้านทางประตูใต้"
 	elif accepted and saw_cart:
 		task = "พบเกวียนแล้ว  ·  สำรวจหมู่บ้าน"
-	var hint := "ลากเพื่อหมุนกล้อง" if hud.touch else "WASD เดิน · Z ช้า · Shift วิ่ง · C คอมโบ · U คัตซีน"
+	var hint := "ลากเพื่อหมุนกล้อง" if hud.touch else "WASD เดิน · Shift วิ่ง · C คอมโบ · B อารมณ์"
 	hud.update_journal(area, task, hint if last_line.is_empty() else last_line)
 
 func nearby() -> bool:
@@ -103,6 +105,8 @@ func _practice(clip: StringName) -> void:
 		_play_movie()
 	else:
 		visual.perform(clip)
+		if hud.EMOTIONS.has(clip) and (visual.action == clip or (clip == &"Ready" and visual.action == &"")):
+			hud.show_emotion(clip)
 
 func _play_movie() -> void:
 	if film or page >= 0 or get_tree().paused:
@@ -144,6 +148,7 @@ func _rotate_camera(offset: Vector2) -> void:
 func _clear_input() -> void:
 	move_finger = -1
 	camera_finger = -1
+	guard_finger = -1
 	rotating = false
 	hud.stick = Vector2.ZERO
 	hud.queue_redraw()
@@ -180,10 +185,14 @@ func _input(event: InputEvent) -> void:
 		if hud.motion_at(event.position) != &"":
 			get_viewport().set_input_as_handled()
 			return
+	if event.is_action_pressed("emotions") and page < 0:
+		hud.toggle_emotions()
+		get_viewport().set_input_as_handled()
+		return
 	if page < 0:
 		for key: String in MOVES:
 			if event.is_action_pressed(key):
-				visual.perform(MOVES[key])
+				_practice(MOVES[key])
 				get_viewport().set_input_as_handled()
 				return
 	if event.is_action_pressed("interact"):
@@ -208,15 +217,25 @@ func _touch(event: InputEventScreenTouch) -> bool:
 			hud.stick = Vector2.ZERO
 			hud.queue_redraw()
 			return true
+		if event.index == guard_finger:
+			guard_finger = -1
+			Input.action_release("guard")
+			return true
 		if event.index == camera_finger:
 			camera_finger = -1
 		return false
-	if event.position.distance_to(hud.action_center) <= hud.ACTION_RADIUS:
+	if hud.talk_visible() and event.position.distance_to(hud.action_center) <= hud.ACTION_RADIUS:
 		interact()
 		return true
 	var clip := hud.motion_at(event.position)
+	if clip == hud.toggle.id:
+		hud.toggle_emotions()
+		return true
 	if clip != &"":
-		visual.perform(clip)
+		if clip == &"Guard":
+			guard_finger = event.index
+			Input.action_press("guard")
+		_practice(clip)
 		return true
 	if page == -1 and move_finger < 0 and event.position.distance_to(hud.pad_center) <= hud.PAD_RADIUS:
 		move_finger = event.index
@@ -286,3 +305,4 @@ func _physics_process(delta: float) -> void:
 func _follow() -> void:
 	rig.position = player.position + Vector3.UP * 0.95
 	hud.sync(world.field, player.position, rig.rotation.y, camera, World.KEEPER + Vector3.UP * 1.49, nearby())
+	hud.track_hero(camera.unproject_position(player.position + Vector3.UP * 1.62), visual.action)

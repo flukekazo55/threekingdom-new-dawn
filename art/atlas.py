@@ -8,12 +8,12 @@ JADE, SILK, DARK, GOLD, LIGHT, BRONZE, RED, BLACK = range(8)
 SKIN, BLUSH, INK, HAIR, PEARL, STEEL, GEM, BROWN = range(8, 16)
 DRAGON, SCALES, BROCADE, LEATHER = range(16, 20)
 SWATCHES = [
-    ('032419','20683a'), ('082b1e','277343'), ('092128','365553'),
-    ('704012','efb94b'), ('b07423','ffe19b'), ('522c17','bb7436'),
-    ('6c0f17','e0382a'), ('0b0a12','211d25'), ('b63525','f25942'),
-    ('77201b','c53729'), ('080812','24232b'), ('0c0c14','332e38'),
-    ('acaeac','fff3dc'), ('606b73','f1f3f7'), ('006035','43cb76'),
-    ('1b1014','613929'),
+    ('0f392b','439257'), ('184334','90be72'), ('092128','365553'),
+    ('b55a22','ffcd57'), ('ce7e30','fff2a2'), ('51231b','b96530'),
+    ('711023','ef3623'), ('070714','181322'), ('c3424d','ffad9b'),
+    ('be3742','f1786a'), ('090a16','202836'), ('101324','344452'),
+    ('dfd5be','fff8e8'), ('4c5258','f4f8fb'), ('006035','43cb76'),
+    ('260f19','682e20'),
 ]
 
 
@@ -114,7 +114,7 @@ def paint():
             t += .08*np.sin(u*.62+v*1.4)*np.cos(u*.69-v)
             t += .104*np.sin(6*pi*u/256+v*.022)
         if i==SKIN:
-            t = .29 + .53*np.sin((v/127)*pi*.82)
+            t = .37 + .6*np.sin((v/127)*pi*.82)
         if i==BROWN:
             t *= .71
         x,y = i%4*256,i//4*128
@@ -123,16 +123,16 @@ def paint():
     y,x = np.indices((512,512))
     cells[512:,:512] = rgb('104637') + (8*np.sin(x/512*pi)+4*np.cos(y/81))[:,:,None]
     embroidery(cells[512:,:512])
-    # Overlapping, rounded lamellar plates. One UV panel contains ten columns.
+    # Staggered overlapping gilded scales with a dark ink lip and reflected light.
     y,x = np.indices((256,512))
-    col = (x%51.2)/51.2-.5
-    row = (y+11-21*col*col)%64
-    face = .11 + .49*(1-4*col*col) + .25*np.cos((row-17)/16)
-    scales = rgb('0d1d23')+face[:,:,None]*rgb('33474a')
-    scales[(row<3) | (abs(col)>.474)] = rgb('101b1b')
-    scales[(row>=3) & (row<5)] = rgb('a37b3f')
-    scales[(row>=5) & (row<7)] = rgb('687062')
-    scales[(row>48)] *= .68
+    col = (x/51.2+.5*(y//64))%1-.5
+    row = y%64
+    edge = 7+81*col**2
+    face = .73+.22*np.cos(pi*col)+.11*np.cos(row/12)
+    scales = rgb('ffce60')*face[:,:,None]
+    scales[row < edge] = rgb('c48034')
+    scales[(abs(row-edge)<2.7) | ((abs(col)>.462) & (row>edge))] = rgb('71381c')
+    scales[(row-edge>3) & (row-edge<8)] = rgb('fff199')
     cells[512:768,512:] = scales
     for i, base in enumerate(['10552e','442526']):
         tile = cells[768+i*128:896+i*128,512:]
