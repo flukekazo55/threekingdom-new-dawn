@@ -6,7 +6,7 @@ scene = bpy.context.scene
 rig = bpy.data.objects['General']
 objects = [bpy.data.objects[name] for name in ('GuanYu', 'GreenDragon')]
 assert bpy.data.images['JadeAndGold'].packed_file, 'Missing packed atlas'
-assert len(bpy.data.actions) == 14, 'Incomplete motion library'
+assert len(bpy.data.actions) == 15, 'Incomplete motion library'
 positions = {}
 for obj in objects:
     assert all(len(v.groups) == 1 and abs(v.groups[0].weight - 1) < .001
@@ -15,6 +15,9 @@ for obj in objects:
 
 graph = bpy.context.evaluated_depsgraph_get()
 frames = 0
+strides = {'Stroll': (.8, .5), 'Walk': (1.84, 7/32), 'Run': (2.4, 4/24)}
+drift = 0.0
+contacts = 0
 for action in bpy.data.actions:
     rig.animation_data.action = action
     lowest = {obj.name: float('inf') for obj in objects}
@@ -22,6 +25,16 @@ for action in bpy.data.actions:
     for frame in range(int(start), int(end) + 1):
         scene.frame_set(frame)
         frames += 1
+        if action.name in strides:
+            length, stance = strides[action.name]
+            cycle = (frame - start) / (end - start)
+            for side, center in [('L', 0.), ('R', .5)]:
+                phase = (cycle - center + .5) % 1. - .5
+                if abs(phase) <= stance * .5:
+                    # +Z travel in author space is -Y in Blender.
+                    ankle = rig.pose.bones['foot.' + side].head
+                    drift = max(drift, abs(ankle.y - length * phase))
+                    contacts += 1
         for obj in objects:
             posed = obj.evaluated_get(graph)
             xyz = positions[obj.name]
@@ -37,3 +50,6 @@ for action in bpy.data.actions:
                 raise AssertionError(f'{action.name} frame {frame}, {bone} below floor at {minimum:.4f} m')
     print(action.name, ' '.join(f'{key} {h:.4f} m' for key, h in lowest.items()))
 print(f'Checked {frames} frames, {len(bpy.data.actions)} actions')
+
+assert contacts >= 50 and drift < .001, f'Planted foot drift {drift} over {contacts} samples'
+print(f'Checked {contacts} planted ankle samples, max longitudinal drift {drift:.7f} m')

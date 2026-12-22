@@ -48,7 +48,7 @@ func _check_skin() -> void:
 	_check(skeleton.get_node("GreenDragon").get_parent() == skeleton, "Guandao uses the player skeleton")
 	_check(tassel >= 0 and skeleton.get_bone_parent(tassel) == pole, "Tassel is attached to the guandao")
 	var clips := hero.animator.get_animation_list()
-	_check(clips.size() == 14, "Fourteen motions in the Web asset")
+	_check(clips.size() == 15, "Fifteen motions in the Web asset")
 	var worst_grip := 0.0
 	var lowest_tassel := INF
 	var worst_anchor := 0.0
@@ -96,6 +96,10 @@ func _run() -> void:
 	Input.action_press("move_up")
 	await _frames(10)
 	_check(hero.animator.current_animation == "Walk", "Walk")
+	Input.action_press("stroll")
+	await _frames(25)
+	_check(hero.animator.current_animation == "Stroll", "Slow planted steps")
+	Input.action_release("stroll")
 	Input.action_press("sprint")
 	await _frames(7)
 	_check(hero.animator.current_animation == "Run", "Sprint")
@@ -115,6 +119,13 @@ func _run() -> void:
 	_check(played == Hero.COMBO, "Three attacks in order, capped queue")
 	_check(had_trail and hero.trail.get_surface_count() == 0, "Trail appears and fades")
 	_check(hero.animator.current_animation == "Ready", "Ready after combo")
+	_press(&"combo")
+	await _frames(32)
+	_check(hero.action == &"ReturnSlash", "Skip recovery to countercut")
+	await _frames(32)
+	_check(hero.action == &"Cleave" and hero.queued == 0, "Cleave queued once")
+	await _frames(68)
+	_check(hero.action == &"" and hero.trail.get_surface_count() == 0, "Combo gives control back")
 	_press(&"skill")
 	await _frames(42)
 	_check(hero.action == &"Skill" and hero.trail.get_surface_count() > 0, "Skill swings the actual blade")
@@ -162,7 +173,36 @@ func _run() -> void:
 	_check(game.move_finger == 2 and hero.queued == 0, "Lifting the attack finger does not repeat")
 	_touch(2, stick, false)
 	_check(game.move_finger == -1 and game.hud.stick == Vector2.ZERO, "Stick releases during the swing")
+	var start := game.player.position
+	var crowd := game.world.street.people
+	_check(crowd.size() == 7, "Three vendors and four pedestrians")
+	var initial := crowd[3].position
+	await _frames(130)
+	_check(crowd[3].position.distance_to(initial) > 0.3, "Pedestrian follows the lane")
+	_press(&"cinematic")
+	await _frames(15)
+	_check(paused and game.film != null and not game.hud.visible, "Cinematic takes over")
+	_check(game.film.get_node("Score").playing, "Score starts with film")
+	var parked := crowd[3].position
+	await _frames(20)
+	_check(crowd[3].position == parked, "Street freezes during the movie")
+	_press(&"pause_game")
+	await _frames(2)
+	_check(not paused and game.film == null and game.camera.current and game.hud.visible, "Skip restores play")
+	_check(start.distance_to(game.player.position) < 0.01, "Skip preserves player position")
+	_press(&"training")
+	game.hud.moves.get_child(game.hud.TRAINING.keys().find(&"Movie")).pressed.emit()
+	await _frames(430)
+	_check(game.film != null and game.film.get_node("Hero").action == &"Skill", "Ultimate in progress")
+	await _frames(320)
+	_check(not paused and game.film == null and game.camera.current and game.world.visible, "Natural completion")
+	_press(&"swing")
+	_check(hero.action == &"Attack", "Input after cutscene")
 	print("Guan Yu: %d checks, %d failures" % [count,failures])
 	game.queue_free()
+	await process_frame
+	# With --fixed-fps the audio mixer runs on wall time while the scene can
+	# advance several seconds before the next buffer drains.
+	OS.delay_msec(120)
 	await process_frame
 	quit(1 if failures else 0)

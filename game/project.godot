@@ -44,6 +44,18 @@ pause_game={
 "events": [Object(InputEventKey,"keycode":4194305), Object(InputEventKey,"physical_keycode":80)]
 }
 
+stroll={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":90)]
+}
+cinematic={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":85)]
+}
+combo={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":67)]
+}
 sprint={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":4194325)]

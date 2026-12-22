@@ -139,8 +139,8 @@ def panel(bone, color, center, half_width, rows, count=10, point=0., repeat=1.):
 
 
 def cloth_tails():
-    oval('head',JADE,(0,1.091,-.215),(.085,.052,.063),10)
-    oval('head',SILK,(0,1.092,-.264),(.034,.05,.042))
+    oval('head',JADE,(0,1.091,-.215),(.085,.052,.063),8)
+    oval('head',SILK,(0,1.092,-.264),(.034,.05,.042),6,3)
     for s in [-1,1]:
         folds = []
         for x,y,z,width in [(.031,1.086,-.261,.023),(.043,1.022,-.273,.041),
@@ -156,84 +156,105 @@ def cloth_tails():
 def head():
     h = 'head'
     # A high, folded cloth crown over a close-fitting headband, without a plume.
-    oval(h,INK,(0,1.013,-.05),(.215,.216,.182),16,7)
+    oval(h,INK,(0,1.013,-.05),(.212,.212,.192),12,5)
     lathe(h,SKIN,[(.825,.095,.108,0,.041),(.866,.16,.155,0,.038),
-          (.926,.186,.18,0,.027),(1.005,.197,.189,0,.019),(1.114,.187,.18,0,.017),
+          (.926,.185,.182,0,.027),(1.005,.193,.188,0,.019),(1.114,.19,.18,0,.017),
           (1.205,.166,.164,0,.012)],20)
     crown = []
-    for y,w,d,z in [(1.15,.203,.199,-.02),(1.27,.204,.19,-.048),
-                    (1.395,.163,.146,-.077),(1.427,.13,.117,-.076),
-                    (1.436,.068,.083,-.074)]:
+    for y,w,d,z in [(1.11,.185,.172,-.048),(1.22,.208,.19,-.053),
+                    (1.34,.181,.164,-.071),(1.402,.149,.143,-.082),
+                    (1.439,.112,.117,-.083),(1.446,.062,.086,-.083)]:
         ring = []
         for i in range(24):
             t = tau*i/24
-            pleat = .014*cos(t*6) + .006*cos(t*10)
-            ring.append(((w+pleat)*sin(t), y-.009*cos(4*t)-.012*sin(3*t), z+d*cos(t)))
+            pleat = .012*cos(t*6+3*y) + .006*cos(9*t+4*y)
+            ring.append(((w+pleat)*sin(t), y-.007*cos(4*t), z+(d+pleat)*cos(t)))
         crown.append(ring)
     part.add(h,JADE,crown)
-    for dy,rx,rz in [(0,.232,.243),(.038,.229,.232),(.079,.218,.223)]:
+    # The front folds fan out from the low knot at the nape.
+    for j in range(3):
         wrap = []
-        for h0,r in [(0,-.011),(.024,.003),(.061,-.004),(.082,-.019)]:
-            wrap.append([((rx+r)*sin(t),1.117+dy+h0+.045*cos(t)+.014*sin(2*t+dy*18),
-                          (rz+r)*cos(t)-.015) for t in [i*tau/24 for i in range(24)]])
-        part.add(h,JADE,wrap)
+        for step,r in [(0,-.009),(.022,.007),(.062,.002),(.084,-.015)]:
+            ring = []
+            for i in range(20):
+                t = tau*i/20
+                spread = (1+cos(t))*.5
+                w = .222+r-j*.007
+                z = (.231+r-.013*j)*cos(t)-.012
+                y = 1.068 + .09*spread + (.006+.043*spread)*j + step*(.55+.45*spread)
+                ring.append((w*sin(t),y+.014*sin(2*t-.6*j),z))
+            wrap.append(ring)
+        part.add(h,JADE if j!=1 else SILK,wrap)
     for offset, width, col in [(0,.043,GOLD),(.002,.006,BRONZE),(.039,.006,LIGHT)]:
         rings = []
         for row in (0,1):
             band = []
             for i in range(21):
                 t = (i/20-.5)*3.75
-                tuck = .052*(abs(t)/1.875)**9
+                tuck = .037*(abs(t)/1.875)**9
                 rim = .002 if col != GOLD else 0
-                band.append(((.244+rim-tuck)*sin(t),1.104+offset+row*width+.059*cos(t),
-                             (.253+rim-tuck)*cos(t)-.015))
+                band.append(((.24+rim-tuck)*sin(t),1.099+offset+row*width+.066*cos(t),
+                             (.25+rim-tuck)*cos(t)-.015))
             rings.append(band)
         part.add(h,col,rings,False)
-    oval(h,GOLD,(0,1.196,.238),(.056,.064,.029),12,6)
-    oval(h,GEM,(0,1.196,.258),(.036,.044,.022),10,6)
-    oval(h,PEARL,(-.012,1.214,.278),(.007,.009,.004),6,3)
+    oval(h,GOLD,(0,1.203,.237),(.055,.063,.024),16,6)
+    oval(h,GEM,(0,1.203,.251),(.037,.045,.021),16,6)
+    oval(h,PEARL,(-.012,1.221,.271),(.007,.009,.004),6,3)
     cloth_tails()
     for s in [-1,1]:
-        sweep(h,GOLD,[(s*x,y,z) for x,y,z in [(.046,1.183,.233),(.076,1.214,.222),
-              (.103,1.216,.207),(.119,1.195,.199),(.106,1.184,.207),(.09,1.192,.217)]],
+        sweep(h,GOLD,[(s*x,y,z) for x,y,z in [(.046,1.183,.239),(.076,1.214,.229),
+              (.103,1.216,.214),(.119,1.195,.206),(.106,1.184,.214),(.09,1.192,.224)]],
               [.012,.014,.014,.012,.01,.004],6)
-        oval(h,SKIN,(s*.206,.992,.002),(.045,.073,.037),10,5)
-        oval(h,BLUSH,(s*.213,.994,.029),(.023,.044,.01),8,4)
+        oval(h,SKIN,(s*.206,.992,.002),(.045,.073,.037),8,4)
+        oval(h,BLUSH,(s*.213,.994,.029),(.023,.044,.01),7,3)
         sweep(h,INK,[(s*.174,1.138,.062),(s*.185,1.043,.073),(s*.181,.941,.083),
               (s*.158,.858,.117),(s*.164,.763,.138)], [.036,.029,.026,.039,.002])
         eye = 'eye.L' if s == 1 else 'eye.R'
-        # An angled almond opening follows the rounded cheeks.
-        lids = []
-        for x,mid,z,r in [(.033,1.022,.211,.001),(.06,1.029,.204,.018),
-                          (.097,1.039,.19,.026),(.133,1.054,.167,.022),(.153,1.075,.149,.001)]:
-            lids.append([(s*x,mid-r,z),(s*x,mid,z+.006),(s*x,mid+r,z)])
-        part.add(eye,PEARL,lids,False)
-        oval(eye,BROWN,(s*.086,1.039,.203),(.029,.027,.009),10,4)
-        oval(eye,BLACK,(s*.084,1.04,.211),(.017,.02,.006),8,4)
-        oval(eye,PEARL,(s*.079,1.05,.217),(.005,.005,.003),6,3)
-        sweep(eye,BLACK,[(s*.03,1.023,.213),(s*.08,1.054,.212),(s*.13,1.071,.178),
-                        (s*.167,1.096,.139)], [0,.006,.007,0],5)
-        sweep(h,BLACK,[(s*.02,1.067,.216),(s*.04,1.061,.217),(s*.079,1.08,.207),
-              (s*.127,1.114,.18),(s*.16,1.132,.147),(s*.17,1.16,.129)],
-              [.0,.013,.018,.02,.013,.0],7)
-    oval(h,SKIN,(0,1.004,.202),(.031,.049,.026),9)
-    oval(h,SKIN,(0,.977,.22),(.044,.031,.038),10,5)
-    sweep(h,BLUSH,[(-.049,.91,.212),(0,.914,.223),(.049,.91,.212)],[.002,.008,.002],6)
+        # Conform the iris and its glints to the same cheek as the eyelids.
+        def face(x, y, lift=0.):
+            return (s*x, y, .024+.19*(1-(x/.195)**2)**.5+lift)
+        lids = [(.042,1.026,1.027),(.058,1.022,1.044),(.09,1.022,1.058),
+                (.118,1.028,1.067),(.14,1.041,1.072),(.157,1.077,1.078)]
+        part.add(eye,PEARL,[[face(x,a),face(x,b)] for x,a,b in lids],False)
+        for color,r,lift in [(BROWN,.026,.004),(BLACK,.015,.008),(PEARL,.004,.011)]:
+            strips = []
+            for k in range(7):
+                theta = pi*(k/6-.5)
+                x = (.076 if color==PEARL else .086) + r*sin(theta)
+                mid = 1.047 if color==PEARL else 1.042
+                lo = max(1.023,mid-r*cos(theta))
+                hi = min(1.017+x*.41,mid+r*cos(theta))
+                strips.append([face(x,lo,lift),face(x,max(lo+.0002,hi),lift)])
+            part.add(eye,color,strips,False)
+        sweep(eye,BLACK,[face(x,b,.009) for x,a,b in lids]+[face(.165,1.1,.005)],
+              [0,.004,.005,.005,.006,.004,0],5)
+        sweep(eye,INK,[face(x,a,.003) for x,a,b in lids],[0,.002,.002,.003,.004,0],4)
+        sweep(h,BLACK,[(s*x,y,z) for x,y,z in [(.017,1.083,.216),(.027,1.065,.219),
+              (.041,1.065,.219),(.082,1.09,.205),(.128,1.123,.174),
+              (.15,1.142,.153),(.167,1.176,.128)]],[0,.009,.013,.018,.019,.014,0],8)
+    oval(h,SKIN,(0,1.004,.202),(.032,.051,.029),9)
+    oval(h,SKIN,(0,.977,.22),(.043,.03,.037),12,5)
+    for s in (-1,1):
+        oval(h,SKIN,(s*.031,.972,.222),(.018,.016,.024),7,3)
+        oval(h,BLUSH,(s*.028,.961,.239),(.008,.005,.006),5,3)
+    sweep(h,BLUSH,[(-.054,.91,.212),(0,.92,.224),(.054,.91,.212)],[0,.007,0],6)
     # Taper the beard to the belt. Separate locks let light pick out the grain.
-    lathe('beard',INK,[(.515,0,0,.023,.245),(.572,.051,.044,0,.241),
-          (.683,.116,.059,-.007,.234),(.771,.129,.068,0,.209),
-          (.838,.133,.062,0,.184),(.878,.063,.05,0,.174)],14)
+    lathe('beard',INK,[(.49,0,0,.027,.251),(.567,.061,.046,-.004,.255),
+          (.67,.105,.067,-.008,.247),(.752,.133,.071,0,.224),
+          (.829,.131,.062,0,.201),(.861,.089,.055,0,.193),
+          (.887,.017,.014,0,.217)],14)
     for i in range(-3,4):
-        x = .034*i
-        sweep('beard',INK if i%2 else HAIR,[(x*.83,.907-.018*abs(i),.208),
-            (x,.809,.254-.007*abs(i)),(x-.015,.702,.281-.012*abs(i)),
-            (x*.64-.009,.591+.019*abs(i),.274-.009*abs(i)),
-            (.025+x*.46,.517+.038*abs(i),.251)],
-            [0,.032,.031,.021,0],6)
+        x = .033*i
+        d = abs(i)
+        sweep('beard',INK if i%2 else HAIR,[(x*.82,.906-.024*d,.209),
+            (x*.94,.843-.009*d,.241-.007*d),(x+.009,.768,.277-.012*d),
+            (x-.009,.69,.298-.014*d),(x*.71-.019,.602+.014*d,.295-.014*d),
+            (x*.44-.004,.54+.021*d,.273-.009*d),(.027+x*.29,.487+.031*d,.25)],
+            [0,.027,.033,.03,.023,.014,0],6)
     for s in [-1,1]:
-        sweep(h,BLACK,[(0,.94,.227),(s*.046,.941,.229),(s*.089,.917,.226),
-            (s*.112,.872,.219),(s*.124,.783,.242),(s*.154,.706,.243)],
-            [.012,.021,.022,.021,.016,0],7)
+        sweep(h,BLACK,[(0,.945,.233),(s*.039,.945,.236),(s*.082,.927,.231),
+            (s*.109,.891,.225),(s*.123,.828,.233),(s*.134,.766,.252),(s*.17,.704,.247)],
+            [.007,.018,.021,.022,.018,.014,0],7)
 
 
 def dragon_head(bone, at, forward, size):
@@ -256,16 +277,16 @@ def dragon_head(bone, at, forward, size):
     def horn(color,path,widths):
         sweep(bone,color,[pt(*v) for v in path],[size*w for w in widths],5)
 
-    bulb(GOLD,(0,0,0),(.095,.082,.1))
-    bulb(BLACK,(0,-.041,.094),(.061,.033,.055),6)
-    bulb(GOLD,(0,-.07,.097),(.069,.023,.067),7)
+    bulb(GOLD,(0,0,0),(.095,.082,.1),7)
+    bulb(BLACK,(0,-.042,.105),(.061,.034,.054),5)
+    bulb(GOLD,(0,-.065,.094),(.069,.024,.068),7)
     bulb(GOLD,(0,-.006,.11),(.075,.038,.069))
     horn(LIGHT,[(0,.022,.079),(0,.066,.045),(0,.089,.002),(0,.103,-.046)],
          [.011,.019,.012,0])
     for s in [-1,1]:
-        bulb(BRONZE,(s*.037,-.004,.169),(.012,.009,.008),5)
-        bulb(BLACK,(s*.051,.025,.063),(.019,.014,.023),6)
-        bulb(LIGHT,(s*.053,.025,.078),(.007,.008,.007),5)
+        bulb(BRONZE,(s*.037,-.004,.169),(.012,.009,.008),4)
+        bulb(BLACK,(s*.053,.023,.074),(.021,.013,.024),6)
+        bulb(LIGHT,(s*.059,.024,.093),(.007,.008,.007),4)
         horn(GOLD,[(s*.014,.024,.084),(s*.05,.048,.067),(s*.088,.063,.024),
                    (s*.118,.091,-.034)],[.01,.023,.018,.001])
         horn(LIGHT,[(s*.043,.043,-.014),(s*.061,.075,-.035),
@@ -274,6 +295,8 @@ def dragon_head(bone, at, forward, size):
              [.021,.018,.001])
         horn(LIGHT,[(s*.035,-.032,.126),(s*.072,-.023,.109),(s*.084,-.003,.078),
                     (s*.101,.02,.062)],[.003,.008,.009,0])
+        horn(GOLD,[(s*.047,-.053,.05),(s*.086,-.047,.034),(s*.114,-.029,-.018),
+                   (s*.125,-.004,-.05)],[.012,.018,.011,0])
         horn(PEARL,[(s*.042,-.024,.143),(s*.04,-.052,.15)],[.009,.001])
 
 
@@ -287,15 +310,26 @@ def armor():
         for center in [s*1.06,pi+s*.94]:
             panel('spine',GOLD,center,.041,[(.498,.237,.176),(.68,.271,.202),(.867,.221,.17)],2)
     lathe('spine', GOLD,[(.851,.16,.128),(.871,.157,.124)],14)
-    lathe('skirt', JADE,[(.187,.356,.222),(.221,.353,.226),(.351,.278,.185),(.462,.217,.154)],16)
-    lathe('skirt', GOLD,[(.185,.364,.23),(.203,.363,.232)],16)
+    # Raised side vents and a dipped, scalloped hem under the scale panels.
+    for col, rows in [(JADE,[(.16,.357,.22),(.215,.353,.226),(.351,.278,.185),(.462,.217,.154)]),
+                      (GOLD,[(.161,.363,.23),(.178,.362,.232)])]:
+        rings = []
+        for y,w,d in rows:
+            ring = []
+            for k in range(24):
+                t = tau*k/24
+                wave = (.035*abs(sin(t))+.012*cos(t*6))*max(0,1-(y-.18)/.2)
+                ring.append((w*sin(t), y+wave, d*cos(t)))
+            rings.append(ring)
+        part.add('skirt',col,rings)
+
     for center in (0,pi):
         for s in (-1,1):
-            panel('skirt',BROCADE,center+s*.79,.45,[(.211,.363,.238),(.292,.328,.214)],8)
-            panel('skirt',GOLD,center+s*.456,.024,[(.191,.37,.244),(.449,.225,.162)],2)
+            panel('skirt',BROCADE,center+s*.79,.45,[(.207,.374,.249),(.294,.333,.222)],8)
+            panel('skirt',GOLD,center+s*.456,.024,[(.167,.37,.244),(.449,.225,.162)],2)
         for k in [-1,0,1]:
             angle = center + k*1.01
-            base = .331 if k else .287
+            base = .328 if k else .273
             point = .026 if not k else .006
             panel('skirt',GOLD,angle,.5,[(base-.018,.333,.227),(.469,.235,.183)],8,point)
             panel('skirt',SCALES,angle,.448,[(base,.331,.232),(.466,.239,.188)],8,point,.61)
@@ -303,20 +337,20 @@ def armor():
     for y in [.456,.515]:
         lathe('pelvis',BRONZE,[(y,.242,.193),(y+.007,.242,.193)],18)
     oval('pelvis',GOLD,(0,.492,.197),(.063,.048,.024))
-    oval('pelvis',GEM,(0,.492,.215),(.04,.032,.018),10)
+    oval('pelvis',GEM,(0,.492,.215),(.04,.032,.018),12)
     for s in [-1,1]:
-        oval('pelvis',GOLD,(s*.071,.49,.183),(.038,.03,.021),6)
-    oval('pelvis',RED,(.145,.446,.162),(.042,.036,.034))
+        oval('pelvis',GOLD,(s*.071,.49,.183),(.038,.03,.021),6,3)
+    oval('pelvis',RED,(.145,.446,.176),(.044,.037,.036),7,3)
     for k in [-1,1]:
         sweep('sash',RED,[(.145,.445,.176),(.143,.386,.2),(.154+.013*k,.302,.233),
-                          (.15+.027*k,.208+.017*k,.251)], [.016,.02,.025,.021],6)
+                          (.158+.031*k,.208+.023*k,.251)], [.018,.025,.032,.027],6)
 
     for side, s in [('L',1),('R',-1)]:
         a, f, hand = 'arm.'+side, 'forearm.'+side, 'hand.'+side
         leg, shin, boot = 'thigh.'+side, 'shin.'+side, 'foot.'+side
         top, elbow, wrist = REST[a], REST[f], REST[hand]
         sweep(a,JADE,[top,top.lerp(elbow,.66),elbow],[.09,.108,.084],10)
-        oval(f,JADE,elbow,(.084,.082,.08),8)
+        oval(f,JADE,elbow,(.084,.082,.08),7,3)
         sweep(f,BROWN,[elbow,elbow.lerp(wrist,.68),elbow.lerp(wrist,.85)],[.077,.069,.061],9)
         for frac,radius in [(.09,.088),(.76,.071)]:
             sweep(f,GOLD,[elbow.lerp(wrist,frac),elbow.lerp(wrist,frac+.1)],[radius,radius],9)
@@ -327,18 +361,18 @@ def armor():
             cuff.append([elbow.lerp(wrist,t) + r*(across*cos(i*pi/10)+vec((0,0,1))*sin(i*pi/10))
                          for i in range(11)])
         part.add(f, LEATHER, cuff, False)
-        oval(hand,SKIN,wrist,(.06,.066,.063))
+        oval(hand,SKIN,wrist,(.06,.066,.063),7,3)
         for i in [-1.5,-.5,.5,1.5]:
-            oval(hand,SKIN,wrist + vec((i*.024,.005,.045)),(.015,.041,.025),6,3)
+            oval(hand,SKIN,wrist + vec((i*.024,.005,.045)),(.015,.041,.025),5,3)
         oval(hand,SKIN,wrist+vec((-s*.042,.038,.016)),(.027,.037,.033),6,3)
         # Tiered pauldrons over the moving sleeves.
         x = s*.309
         def pauldron(y, w, d, angles):
-            return [(x+w*sin(t),y+.03+.023*s*sin(t),d*cos(t)) for t in angles]
+            return [(x+w*sin(t),y+.024+.053*s*sin(t),d*cos(t)) for t in angles]
 
         around = [i*tau/16 for i in range(16)]
         part.add('spine',DARK,[pauldron(y,w,d,around) for y,w,d in
-                 [(.63,.149,.153),(.74,.124,.14),(.785,.093,.108)]])
+                 [(.63,.14,.153),(.74,.124,.14),(.785,.093,.108)]])
         part.add('spine',GOLD,[pauldron(y,.155,.165,around) for y in (.614,.638)])
         for face in (0,pi):
             angles = [face+i*pi/12 for i in range(-6,7)]
@@ -348,16 +382,16 @@ def armor():
                 trim = [t-.048,t+.048]
                 part.add('spine',GOLD,[pauldron(.624,.158,.167,trim),
                                        pauldron(.763,.135,.154,trim)],False)
-        dragon_head('spine',(s*.292,.821,.076),(s*.72,0,.69),1.09)
-        sweep(leg,BROWN,[REST[leg],REST[shin]],[.111,.091],8)
-        sweep(shin,BROWN,[REST[shin],REST[boot]],[.089,.059],8)
+        dragon_head('spine',(s*.292,.81,.068),(s*.89,0,.49),1.03)
+        sweep(leg,BROWN,[REST[leg],REST[shin]],[.111,.091],6)
+        sweep(shin,BROWN,[REST[shin],REST[boot]],[.089,.059],7)
         sweep(shin,GOLD,[REST[shin].lerp(REST[boot],.4),REST[shin].lerp(REST[boot],.49)],[.084,.082],8)
         x = REST[boot].x
-        lathe(boot,BROWN,[(.009,.113,.148,x,.036),(.063,.117,.15,x,.036),
-                         (.103,.099,.123,x,.026),(.143,.084,.085,x,0)],12)
-        lathe(boot,GOLD,[(.004,.117,.154,x,.037),(.024,.118,.155,x,.037)],12)
-        sweep(boot,GOLD,[(x+s*.024,.02,.19),(x+s*.041,.058,.186),
-                          (x+s*.022,.093,.161),(x-s*.013,.105,.133)],[.009,.013,.01,.002],6)
+        lathe(boot,BROWN,[(.009,.116,.148,x,.036),(.064,.116,.15,x,.036),
+                         (.107,.097,.13,x,.026),(.143,.084,.085,x,0)],12)
+        lathe(boot,GOLD,[(.004,.118,.154,x,.037),(.024,.119,.155,x,.037)],12)
+        sweep(boot,GOLD,[(x+s*.024,.02,.19),(x+s*.05,.06,.184),
+                          (x+s*.033,.096,.161),(x-s*.013,.105,.133)],[.009,.013,.01,.002],6)
 
 def dragon():
     def point(x,y=0,z=0):
@@ -373,9 +407,9 @@ def dragon():
         rod(GOLD,x-.019,x+.019,.032,.032)
         rod(LIGHT,x+.009,x+.015,.034,.034)
     # Crescent with a bevel on each face, an engraved centre and a hooked spine.
-    profile = [(.431,-.043,.049),(.508,-.081,.067),(.598,-.112,.056),(.671,-.114,.046),
-               (.724,-.103,.053),(.781,-.08,.009),(.835,-.046,.008),
-               (.877,-.008,.042),(.912,.039,.073),(.931,.128,.129)]
+    profile = [(.431,-.043,.049),(.508,-.083,.061),(.598,-.112,.056),(.671,-.114,.041),
+               (.724,-.103,.053),(.781,-.08,.033),(.835,-.046,.027),
+               (.877,-.008,.042),(.912,.039,.073),(.941,.128,.129)]
     for face in (-1,1):
         for low,high,a,b,color in [(0,.055,0,.004,PEARL),(.055,.253,.004,.014,STEEL),
                                    (.253,.935,.014,.012,DRAGON),(.935,1,.012,0,STEEL)]:
@@ -387,8 +421,8 @@ def dragon():
             part.add('pole',color,rings,False,
                      lambda j,u: (u if face > 0 else 1-u,min(1.,max(0.,(profile[j][0]-.46)/.39))) if color==DRAGON
                      else (j/(len(profile)-1),u))
-    sweep('pole',STEEL,[point(.591,.038),point(.642,.073),point(.678,.116),
-                        point(.684,.153),point(.67,.18)],[.036,.031,.024,.013,.001],7)
+    sweep('pole',STEEL,[point(.604,.044),point(.646,.073),point(.68,.116),
+                        point(.691,.153),point(.68,.18)],[.019,.021,.016,.009,.001],7)
     dragon_head('pole',point(.409), (0,-1,0),.94)
     anchor = REST['tassel']
     sweep('pole',GOLD,[point(.358,-.083),anchor],[.006,.005],6)

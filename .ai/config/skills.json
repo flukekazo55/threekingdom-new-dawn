@@ -1,0 +1,26 @@
+{
+  "orchestrator":"tk-game-development-orchestrator",
+  "groups": [
+    ["ตัวละคร|โมเดล|model|character|กวนอู|ปั้น|เกราะ|เครา|ชุดเกราะ", "tk-art-director tk-character-modeling tk-material-texturing tk-visual-qa"],
+    ["อาวุธ|ง้าว|ดาบ|หอก|weapon|glaive", "tk-weapon-modeling tk-material-texturing tk-visual-qa"],
+    ["พื้นผิว|วัสดุ|ลงสี|texture|material|atlas", "tk-material-texturing blender-pbr-materials"],
+    ["เคลื่อนไหว|ขยับ|ท่าทาง|ท่าเดิน|เดิน|วิ่ง|อนิเม|แอนิเม|animation|motion|movement|locomotion|rigging|สเกเลตัน|กระดูก|ข้อต่อ|ริก|เท้าไถล|ข้อศอก|เข่า|ik/fk", "tk-natural-movement tk-skeleton-rigging tk-joint-deformation tk-ik-fk-controller tk-locomotion tk-secondary-motion"],
+    ["สีหน้า|กะพริบ|ดวงตา|facial|lip sync", "tk-facial-animation blender-facial-shapekeys"],
+    ["สถานะท่า|เปลี่ยนท่า|state machine|blend tree", "tk-animation-state-machine"],
+    ["ต่อสู้|โจมตี|ต่อคอมโบ|คอมโบ|ฟัน|ต่อย|combat|attack|combo|ฟาด|ปัดป้อง", "tk-combat-animation tk-weapon-animation tk-game-feel tk-combat-vfx"],
+    ["ท่าไม้ตาย|อัลติ|ultimate|ท่าพิเศษ", "tk-ultimate-animation tk-ultimate-cutscene tk-combat-vfx"],
+    ["แปลงร่าง|วิวัฒนาการ|evolution", "tk-evolution-vfx"],
+    ["แผนที่|เมือง|หมู่บ้าน|ฉากภายนอก|ด่าน|ตลาด|map|cit(y|ies)|village|environment|world building", "tk-world-building tk-level-design tk-ancient-chinese-city tk-terrain-nature tk-living-world tk-cinematic-lighting blender-environment-kits"],
+    ["ต้นไม้|ภูมิประเทศ|ป่าไม้|terrain", "tk-terrain-nature"],
+    ["ฝน|หมอก|อากาศ|weather|atmosphere", "tk-weather-atmosphere blender-weather-fx"],
+    ["แสง|lighting", "tk-cinematic-lighting blender-lighting-lookdev"],
+    ["เชดเดอร์|shader|toon|npr", "tk-stylized-shaders blender-stylized-npr"],
+    ["ภาพยนตร์|วิดีโอ|วีดีโอ|คัตซีน|หนังตัวอย่าง|cinematic|cutscene|video|trailer|คลิปโปรโมต", "tk-cinematic-director tk-action-choreography tk-ultimate-animation blender-camera-framing tk-cinematic-lighting blender-rendering tk-animation-video-production tk-visual-qa"],
+    ["แพ็กท่า|ชุดท่า|animation pack|ส่งออกท่า", "tk-animation-pack blender-export-pipelines"],
+    ["เอฟเฟกต์|เอฟเฟค|vfx|พาร์ติเคิล|รอยง้าว", "tk-combat-vfx tk-vfx-optimization"],
+    ["เฟรมตก|กระตุก|เพิ่มประสิทธิภาพ|มือถือ|fps|performance|optimize", "tk-game-performance tk-vfx-optimization"],
+    ["ตรวจภาพ|ตรวจท่า|visual qa|ภาพเพี้ยน", "tk-visual-qa blender-asset-qa"],
+    ["three[.]?js|three js|r3f", "threejs-scene threejs-web"]
+  ],
+  "threejs_specialists": {"animation|ท่า|ขยับ":"threejs-animation","shader|วัสดุ":"threejs-shaders","โหลด|glb":"threejs-assets","fps|performance":"threejs-performance","r3f":"threejs-r3f","game|เกม":"threejs-game"}
+}

@@ -1,12 +1,15 @@
 extends Node3D
 
 # One-shot actions always give control back to locomotion. The trail only reads the pose.
-const LOOPS := [&"Idle", &"Walk", &"Run", &"Ready"]
+const LOOPS := [&"Idle", &"Stroll", &"Walk", &"Run", &"Ready"]
 const COMBO := [&"Attack", &"ReturnSlash", &"Cleave"]
+# Metres per complete step cycle, paired with art/motions.py.
+const STRIDES := {&"Stroll": 0.8, &"Walk": 1.84, &"Run": 2.4}
+const HANDOFF := {&"Attack": 14.0 / 30.0, &"ReturnSlash": 15.0 / 30.0}
 const SWINGS := {
-	&"Attack": Vector2(0.22, 0.67),
-	&"ReturnSlash": Vector2(0.18, 0.70),
-	&"Cleave": Vector2(0.39, 0.66),
+	&"Attack": Vector2(0.23, 0.63),
+	&"ReturnSlash": Vector2(0.16, 0.62),
+	&"Cleave": Vector2(0.36, 0.62),
 	&"Skill": Vector2(0.39, 0.78),
 }
 const TRAIL_LIFETIME := 0.145
@@ -18,6 +21,7 @@ const TRAIL_LIFETIME := 0.145
 
 var action: StringName = &""
 var queued := 0
+var gait_phase := 0.0
 var ready_time := 0.0
 var trail := ImmediateMesh.new()
 var trail_paint := StandardMaterial3D.new()
@@ -37,6 +41,7 @@ func _ready() -> void:
 	$BladeTrail.mesh = trail
 
 func reset_pose() -> void:
+	gait_phase = 0.0
 	queued = 0
 	ready_time = 0
 	action = &""
@@ -46,6 +51,10 @@ func reset_pose() -> void:
 	animator.play(&"Idle", 0.1)
 
 func perform(clip: StringName) -> void:
+	if clip == &"Combo" and action == &"":
+		perform(COMBO[0])
+		queued = COMBO.size() - 1
+		return
 	if clip == &"Attack" and action in COMBO:
 		queued = mini(queued + 1, COMBO.size() - 1 - COMBO.find(action))
 		return
@@ -72,6 +81,17 @@ func animate(delta: float, distance: float, running: bool, guarding: bool) -> vo
 		var clip: StringName = &"Ready" if ready_time > 0 else &"Idle"
 		if distance > 0.0005:
 			clip = &"Run" if running else &"Walk"
+			if not running and distance < delta * 1.65:
+				clip = &"Stroll"
+			var cycle: float = STRIDES[clip]
+			if animator.current_animation != clip:
+				animator.play(clip, 0.09)
+				animator.seek(gait_phase * animator.current_animation_length, true)
+			gait_phase = fposmod(gait_phase + distance / cycle, 1.0)
+			animator.advance(distance / cycle * animator.current_animation_length)
+			_draw_trail(delta)
+			return
+		gait_phase = 0.0
 		if animator.current_animation != clip:
 			animator.play(clip, 0.12)
 	elif action == &"Guard" and guarding and animator.current_animation_position > 0.41:
@@ -79,14 +99,18 @@ func animate(delta: float, distance: float, running: bool, guarding: bool) -> vo
 		return
 	animator.advance(delta)
 	_draw_trail(delta)
+	if queued > 0 and animator.current_animation_position >= HANDOFF[action]:
+		queued -= 1
+		var late := animator.current_animation_position - float(HANDOFF[action])
+		action = COMBO[COMBO.find(action) + 1]
+		animator.play(action, 0.09 if late > 0.04 else 0.025)
+		animator.advance(0.0)
+		return
 	if action == &"" or animator.is_playing():
 		return
 	var finished := action
 	action = &""
-	if queued > 0:
-		queued -= 1
-		perform(COMBO[COMBO.find(finished) + 1])
-	elif finished not in [&"Victory", &"Salute", &"Defeat"]:
+	if finished not in [&"Victory", &"Salute", &"Defeat"]:
 		ready_time = 1.7
 
 func _draw_trail(delta: float) -> void:
@@ -109,13 +133,20 @@ func _draw_trail(delta: float) -> void:
 			ages.append(0.0)
 	if ages.size() < 2:
 		return
-	trail.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP, trail_paint)
-	for i in ages.size():
-		var fade := 1.0 - ages[i] / TRAIL_LIFETIME
-		var base := samples[i * 2]
-		var tip := samples[i * 2 + 1]
-		trail.surface_set_color(Color(0.05, 0.87, 0.59, fade * 0.12))
-		trail.surface_add_vertex(base.lerp(tip, (1.0 - fade) * 0.7))
-		trail.surface_set_color(Color(0.72, 1.0, 0.89, fade * 0.9))
-		trail.surface_add_vertex(tip)
-	trail.surface_end()
+	# Tapered jade ribbon with a separate thin, hot cutting edge.
+	for rim in [false, true]:
+		trail.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP, trail_paint)
+		for i in ages.size():
+			var fade := clampf(1.0 - ages[i] / TRAIL_LIFETIME, 0.0, 1.0)
+			var base := samples[i * 2]
+			var tip := samples[i * 2 + 1]
+			var inner := Color(0.02, 0.53, 0.32, fade * 0.08)
+			var outer := Color(0.13, 1.0, 0.7, fade * 0.82)
+			if rim:
+				inner = Color(1.0, 0.71, 0.18, fade * 0.8)
+				outer = Color(1.0, 1.0, 0.86, fade)
+			trail.surface_set_color(inner)
+			trail.surface_add_vertex(tip.lerp(base, fade * (0.075 if rim else 1.0)))
+			trail.surface_set_color(outer)
+			trail.surface_add_vertex(tip.lerp(base, 0.0 if rim else fade * 0.075))
+		trail.surface_end()

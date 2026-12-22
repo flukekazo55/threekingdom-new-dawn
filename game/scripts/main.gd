@@ -1,12 +1,13 @@
 extends Node3D
 
+const ULTIMATE := preload("res://scenes/Ultimate.tscn")
 const World = preload("res://scripts/world.gd")
 const GuanYu = preload("res://scripts/guan_yu.gd")
 const Interface = preload("res://scripts/hud.gd")
 const SPEED := 4.0
 const RUN_SPEED := 6.0
 const MOVES := {
-	"swing": &"Attack", "skill": &"Skill", "guard": &"Guard",
+	"combo": &"Combo", "swing": &"Attack", "skill": &"Skill", "guard": &"Guard",
 	"dodge": &"Dodge", "salute": &"Salute", "victory": &"Victory",
 }
 const LINES := [
@@ -23,6 +24,7 @@ const LINES := [
 @onready var camera: Camera3D = $CameraRig/Pitch/SpringArm3D/Camera3D
 @onready var hud: Interface = $Overlay/HUD
 
+var film: Node3D
 var page := -1
 var accepted := false
 var saw_cart := false
@@ -46,7 +48,7 @@ func _ready() -> void:
 	_journal()
 
 func _journal() -> void:
-	var area := "ทุ่งต้นอ้อ" if world.field else "หมู่บ้านชิงหลิว"
+	var area := "ทุ่งต้นอ้อ" if world.field else "เมืองชิงหลิว"
 	var task := "คุยกับผู้ดูแลคลังข้างบ่อน้ำ"
 	if accepted:
 		task = "ออกประตูเหนือไปทุ่งต้นอ้อ"
@@ -56,7 +58,7 @@ func _journal() -> void:
 			task = "กลับหมู่บ้านทางประตูใต้"
 	elif accepted and saw_cart:
 		task = "พบเกวียนแล้ว  ·  สำรวจหมู่บ้าน"
-	var hint := "ลากเพื่อหมุนกล้อง" if hud.touch else "WASD เดิน   ·   Shift วิ่ง   ·   J ฟัน   ·   K ง้าวผ่าธาร"
+	var hint := "ลากเพื่อหมุนกล้อง" if hud.touch else "WASD เดิน · Z ช้า · Shift วิ่ง · C คอมโบ · U คัตซีน"
 	hud.update_journal(area, task, hint if last_line.is_empty() else last_line)
 
 func nearby() -> bool:
@@ -97,7 +99,38 @@ func _practice(clip: StringName) -> void:
 	if get_tree().paused:
 		open_menu("")
 		visual.reset_pose()
-	visual.perform(clip)
+	if clip == &"Movie":
+		_play_movie()
+	else:
+		visual.perform(clip)
+
+func _play_movie() -> void:
+	if film or page >= 0 or get_tree().paused:
+		return
+	_clear_input()
+	film = ULTIMATE.instantiate()
+	film.process_mode = Node.PROCESS_MODE_ALWAYS
+	film.connect("finished", _end_movie, CONNECT_ONE_SHOT)
+	get_tree().paused = true
+	world.hide()
+	player.hide()
+	hud.hide()
+	$Sun.hide()
+	add_child(film)
+
+func _end_movie() -> void:
+	if not film:
+		return
+	film.hide()
+	film.queue_free()
+	film = null
+	camera.make_current()
+	world.show()
+	player.show()
+	hud.show()
+	$Sun.show()
+	_clear_input()
+	get_tree().paused = false
 
 func reset_camera() -> void:
 	rig.rotation.y = 0
@@ -115,7 +148,7 @@ func _clear_input() -> void:
 	hud.stick = Vector2.ZERO
 	hud.queue_redraw()
 	player.velocity = Vector3.ZERO
-	for action: String in ["move_up", "move_down", "move_left", "move_right", "guard", "sprint"]:
+	for action: String in ["move_up", "move_down", "move_left", "move_right", "guard", "sprint", "stroll"]:
 		Input.action_release(action)
 
 func _notification(what: int) -> void:
@@ -123,6 +156,12 @@ func _notification(what: int) -> void:
 		_clear_input()
 
 func _input(event: InputEvent) -> void:
+	if film:
+		return
+	if event.is_action_pressed("cinematic"):
+		_play_movie()
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("training") and page < 0:
 		open_menu("" if get_tree().paused else "ฝึกง้าว")
 		get_viewport().set_input_as_handled()
@@ -220,7 +259,11 @@ func _physics_process(delta: float) -> void:
 		input_dir = (Input.get_vector("move_left", "move_right", "move_up", "move_down") + hud.stick).limit_length()
 	var running := Input.is_action_pressed("sprint") or hud.stick.length() >= 0.97
 	var direction := rig.basis * Vector3(input_dir.x, 0, input_dir.y)
-	player.velocity = direction * (RUN_SPEED if running else SPEED) + visual.dodge_velocity()
+	var pace := RUN_SPEED if running else SPEED
+	if Input.is_action_pressed("stroll"):
+		pace = 1.1
+		running = false
+	player.velocity = direction * pace + visual.dodge_velocity()
 	player.velocity.y = -1.0
 	if direction.length_squared() > 0:
 		visual.rotation.y = atan2(direction.x, direction.z)

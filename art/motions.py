@@ -68,16 +68,21 @@ HOME = (34,.552,0,0,0,0,0)
 READY = (18,.514,-17,6,-.045,-4,.022)
 ACTIONS = {
     'Idle': [(0,*HOME),(90,*HOME)],
-    'Walk': [(0,*HOME),(22,*HOME)],
-    'Run': [(0,*HOME),(15,*HOME)],
+    'Stroll': [(0,*HOME),(32,*HOME)],
+    'Walk': [(0,*HOME),(32,*HOME)],
+    'Run': [(0,*HOME),(24,*HOME)],
     'Ready': [(0,*READY),(48,*READY)],
-    'Attack': [(0,*READY),(5,26,.559,43,-6,-.06,7,.03),
-               (10,4,.515,-32,10,-.065,-17,0),(14,-6,.47,-77,13,-.068,-6,-.038),(21,*READY)],
-    'ReturnSlash': [(0,*READY),(4,-11,.466,-65,12,-.078,-3,-.038),
-                    (10,9,.523,-18,5,-.05,0,0),(15,31,.625,55,-6,-.018,8,.06),(21,*READY)],
-    'Cleave': [(0,*READY),(8,69,.705,-22,-12,-.016,3,.095),
-               (12,66,.718,-34,-14,.008,7,.082),(17,-11,.56,-69,16,-.09,-12,.025),
-               (21,-9,.51,-66,15,-.09,-9,.025),(29,*READY)],
+    # At ticks 14/15 the queued cuts can hand off before the recovery.
+    'Attack': [(0,*READY),(5,31,.57,47,-5,-.055,12,.04),
+               (9,13,.532,1,4,-.035,-8,.012),(12,-4,.488,-65,11,-.068,-14,-.014),
+               (14,-10,.466,-76,12,-.077,-8,-.041),(22,*READY)],
+    'ReturnSlash': [(0,-10,.466,-76,12,-.077,-8,-.041),(4,-18,.475,-62,11,-.085,-2,-.035),
+                    (9,4,.522,-16,5,-.059,9,.015),(13,33,.601,44,-4,-.021,9,.054),
+                    (15,48,.67,58,-9,-.018,3,.074),(24,*READY)],
+    'Cleave': [(0,48,.67,58,-9,-.018,3,.074),(7,76,.751,12,-13,.001,1,.083),
+               (11,73,.745,-22,-12,.006,4,.08),(15,17,.62,-56,10,-.053,-9,.041),
+               (17,-17,.49,-76,17,-.098,-8,.01),(20,-14,.488,-73,15,-.096,-6,.01),
+               (24,-3,.501,-53,8,-.073,-4,.02),(31,*READY)],
     'Skill': [(0,*READY),(7,-6,.525,46,4,-.076,8,.056),(14,57,.7,69,-12,-.02,6,.071),
               (19,58,.705,38,-7,.007,5,.098),(25,8,.61,-46,6,-.05,-12,.006),
               (29,-5,.534,-94,12,-.073,0,-.04),(34,14,.55,-108,4,-.052,0,-.067),
@@ -98,6 +103,22 @@ ACTIONS = {
 }
 
 
+def step(cycle, action):
+    """Stance is linear in distance. Roll off the toe, recover, present the heel."""
+    running = action == 'Run'
+    length, contact = {'Stroll': (.8,.5), 'Walk': (1.84,7/32), 'Run': (2.4,4/24)}[action]
+    half = length * contact * .5
+    t = (cycle + contact * .5) % 1.
+    if t < contact:
+        return half - length*t, 0., 0.
+    u = (t-contact)/(1-contact)
+    rise = sin(pi*u)
+    travel = -half*cos(pi*u) - .032*sin(2*pi*u)
+    pitch = (24 if running else 13)*sin(tau*u)*rise
+    clearance = (.125 if running else .071)*rise**2 + .196*abs(sin(radians(pitch)))
+    return travel, clearance * (.76 if action == "Stroll" else 1.), pitch
+
+
 def pose(action, tick):
     keys = ACTIONS[action]
     phase = tick / keys[-1][0] * tau
@@ -108,15 +129,26 @@ def pose(action, tick):
             break
     angle, high, yaw, lean, low, twist, shift = [
         a+(b-a)*weight for a,b in zip(first[1:],last[1:])]
-    gait = {'Walk':1., 'Run':1.42}.get(action,0.)
+    gait = {'Stroll':.74, 'Walk':1., 'Run':1.42}.get(action,0.)
     breath = sin(phase)
     bow = 0.
+    sway = 0.
+    pelvis_twist = yaw*.36
     if gait:
-        lean = 4*gait
-        yaw = 6*gait*breath
-        angle = 30-6*gait+3*breath
-        low = -.025*gait + .025*gait*abs(breath)
-        high += .014*gait*sin(2*phase+.6)
+        # The loaded hip leads while the opposite shoulder carries the pole.
+        lean = (8 if action=='Run' else 3) + 1.25*cos(2*phase-.5)
+        sway = (.018 if action=='Run' else .029)*cos(phase)
+        pelvis_twist = 9*gait*breath
+        yaw = -5*gait*sin(phase-.32)
+        angle = 29-5*gait+2*sin(phase-.65)
+        low = -.029*gait - .016*gait*cos(2*phase+.55)
+        if action == 'Stroll':
+            low = -.014 + .012*cos(2*phase-.4)
+        high += .013*gait*sin(2*phase-.4)
+        bow = -1.2*sin(phase*2-.15)
+    elif action in ('Attack','ReturnSlash','Cleave','Skill'):
+        sway = .042*sin(radians(yaw+17))
+        pelvis_twist += 5*sin(phase)
     elif action in ('Idle','Ready'):
         low += .009*breath
         high += .009*sin(phase-.6)
@@ -127,8 +159,8 @@ def pose(action, tick):
         bow = lean
     elif action == 'Hit':
         bow = min(0,lean*.6)
-    pelvis = frame(REST['pelvis'],yaw*.36,offset=(0,low,0))
-    spine = pelvis @ frame(REST['spine'],yaw*.64,lean)
+    pelvis = frame(REST['pelvis'],pelvis_twist,offset=(sway,low,0))
+    spine = pelvis @ frame(REST['spine'],yaw-pelvis_twist,lean)
     neck = spine @ frame(REST['neck'],-yaw*.31,-lean*.37)
     head = neck @ frame(REST['head'],-yaw*.41,bow-lean*.27+.85*breath)
     pole = spine @ frame(REST['pole'],twist,-lean,angle,(shift,high-.545,.019 if action=='Guard' else 0))
@@ -140,9 +172,9 @@ def pose(action, tick):
         'root':Matrix.Identity(4), 'pelvis':pelvis,'spine':spine,'neck':neck,'head':head,
         'pole':pole, 'edge':pole,'heel':pole,
         'beard':head @ frame(REST['beard'],0,3*sin(phase-.8)+.23*lean,3*breath),
-        'sash':pelvis @ frame(REST['sash'],5*breath,-5-gait*13+5*sin(phase-.7),-.17*yaw),
+        'sash':pelvis @ frame(REST['sash'],5*breath,-5-gait*9+6*sin(phase-1.05),-.17*yaw),
         'skirt':pelvis @ frame(REST['skirt'],-.1*yaw,2*gait*breath,2*gait*cos(phase)),
-        'scarf':head @ frame(REST['scarf'],4*breath,3+gait*14+4*sin(phase-.9)),
+        'scarf':head @ frame(REST['scarf'],4*breath,3+gait*12+6*sin(phase-1.15)),
         'tassel':pole @ frame(REST['tassel'],0,9*breath,90-angle+9*sin(phase-.4)),
     }
     for s, side in [(1,'L'),(-1,'R')]:
@@ -160,9 +192,15 @@ def pose(action, tick):
         result[e] = reach(REST[e],REST[hand],elbow,wrist)
         thigh, shin, boot = ['%s.%s' % (part,side) for part in ('thigh','shin','foot')]
         foot = REST[boot].copy()
+        pitch = 0.
         if gait:
-            foot.z += s*.112*gait*breath
-            foot.y += max(0,s*cos(phase))*.085*gait
+            travel, lift, pitch = step(phase/tau + (0 if s==1 else .5), action)
+            foot.z += travel
+            foot.y += lift
+            foot.x -= s*.035
+        elif action in ('Attack','ReturnSlash','Cleave','Skill'):
+            foot.z += s*.062
+            foot.x += s*.018
         elif action=='Defeat':
             foot.z += min(0,low+.045)*1.26
         else:
@@ -171,7 +209,7 @@ def pose(action, tick):
         knee = bend(hip,foot,.171,vec((.2*s,0,1)))
         result[thigh] = reach(REST[thigh],REST[shin],hip,knee,uniform=True)
         result[shin] = reach(REST[shin],REST[boot],knee,foot,uniform=True)
-        result[boot] = frame(REST[boot],yaw*.13,-9*gait*max(0,s*cos(phase)),0,foot-REST[boot])
+        result[boot] = frame(REST[boot],0 if gait else yaw*.13,pitch,0,foot-REST[boot])
     return result
 
 

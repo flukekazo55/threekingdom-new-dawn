@@ -27,6 +27,9 @@ func _draw() -> void:
 	if not field:
 		for home: Vector2 in [Vector2(-6.34, -2.28), Vector2(-9.18, 5.68), Vector2(9.44, -5.65)]:
 			draw_rect(Rect2(center + (home - Vector2(2.5, 1.9)) * unit, Vector2(5, 3.8) * unit), Color("ab4936"))
+		for stall: Vector3 in World.Street.STALLS:
+			var stall_center := center + Vector2(stall.x, stall.z) * unit
+			draw_rect(Rect2(stall_center - Vector2(1.1, 0.5) * unit, Vector2(2.2, 1) * unit), Color("ffab48"))
 		var npc := center + Vector2(World.KEEPER.x, World.KEEPER.z) * unit
 		draw_circle(npc, 5, INK)
 		draw_circle(npc, 3.6, GOLD)

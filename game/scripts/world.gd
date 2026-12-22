@@ -15,7 +15,8 @@ const BLUE := Color("344c9d")
 
 var field := false
 var keeper: Figure
-var rotor: Node3D
+const Street = preload("res://scripts/street.gd")
+var street: Street
 var flag: Node3D
 var art := Shapes.new(10)
 var rng := RandomNumberGenerator.new()
@@ -26,7 +27,7 @@ func load_area(to_field: bool) -> void:
 		node.free()
 	field = to_field
 	keeper = null
-	rotor = null
+	street = null
 	rng.seed = 127 if field else 43
 	art.box(Vector3(0, -0.24, 0), Vector3(64, 0.44, 64), Color("93c95d"))
 	_solid(Vector3(0, -0.25, 0), Vector3(28, 0.5, 20), false)
@@ -145,6 +146,10 @@ func _roof(at: Vector3, width: float, depth: float) -> void:
 		for i in int(width / 0.28) + 1:
 			art.tube(part + Vector3(i * 0.28 - width / 2, 0.09, 0), Vector3(0.111, depth * 0.56, 0.111), Color("df6836"), rot + Vector3(90, 0, 0))
 		art.box(at + Vector3(0, -depth * 0.2 - 0.077, side * depth * 0.49), Vector3(width + 0.17, 0.138, 0.135), DARK)
+		for edge in [-1, 1]:
+			var end := at + Vector3(edge * (width * 0.5 + 0.12), -depth * 0.2 + 0.055, side * depth * 0.49)
+			art.box(end, Vector3(0.78, 0.154, 0.16), DARK, Vector3(0, 0, edge * 27))
+			art.ball(end + Vector3(edge * 0.338, 0.169, 0), Vector3.ONE * 0.139, GOLD)
 		art.box(at + Vector3(side * (width * 0.5 + 0.157), 0.104, 0), Vector3(0.72, 0.214, 0.215), RED, Vector3(0, 0, side * 24))
 	art.box(at, Vector3(width, 0.24, 0.264), RED)
 
@@ -215,18 +220,14 @@ func _village() -> void:
 	_tree(Vector3(-4.28, 0, -6.51), 0.87)
 	_tree(Vector3(10.72, 0, 6.12), 1.43)
 	_well()
-	var base := Vector3(3.49, 0, -6.82)
-	art.tube(base + Vector3.UP * 1.58, Vector3(1.63, 3.16, 1.63), CREAM, Vector3.ZERO, Shapes.Shape.FLARE)
-	art.tube(base + Vector3.UP * 3.5, Vector3(1.89, 1.2, 1.89), RED, Vector3.ZERO, Shapes.Shape.TIP)
-	_solid(base + Vector3.UP * 1.6, Vector3(1.44, 3.2, 1.44))
-	rotor = _pivot(base + Vector3(0, 2.92, 0.861))
-	var blades := Shapes.new(10)
-	for i in 4:
-		var axis := Vector3.UP.rotated(Vector3.BACK, i * PI / 2)
-		blades.box(axis * 0.93, Vector3(0.081, 1.92, 0.085), WOOD, Vector3(0, 0, i * 90))
-		blades.box(axis * 1.3, Vector3(0.403, 1.12, 0.062), Color("fff6cb"), Vector3(0, 0, i * 90))
-	blades.ball(Vector3.ZERO, Vector3.ONE * 0.32, RED)
-	blades.build(rotor)
+	street = Street.new()
+	add_child(street)
+	for stall: Vector3 in Street.STALLS:
+		_solid(stall + Vector3.UP * 0.89, Vector3(2.22, 1.78, 1.04))
+	for side in [-1, 1]:
+		for z in [-1.35, -7.96]:
+			_solid(Vector3(2.59 * side, 1.5, z), Vector3(0.11, 3, 0.11), false)
+	_solid(Vector3(3.83, 2.4, -7.18), Vector3(2.48, 4.8, 2.48))
 	keeper = Figure.new()
 	keeper.keeper = true
 	keeper.position = KEEPER
@@ -276,8 +277,7 @@ func _field() -> void:
 
 func _process(delta: float) -> void:
 	elapsed += delta
-	if rotor:
-		rotor.rotation.z = elapsed * 0.6
+	if keeper:
 		keeper.animate(delta, 0)
 	if flag:
 		flag.rotation.y = sin(elapsed * 2.7) * 0.17

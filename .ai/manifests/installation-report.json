@@ -1,0 +1,130 @@
+{
+  "project": "Three Kingdom New Dawn",
+  "root": "git rev-parse --show-toplevel (threekingdom-new-dawn)",
+  "date": "2026-12-22",
+  "download": {
+    "status": "VERIFIED",
+    "total": 54,
+    "Blender": 28,
+    "Three.js": 26,
+    "sources": {
+      "blender-skills": {
+        "commit": "164b01d081a3a45920402b527c0dddb4b02a3b14",
+        "origin": "https://github.com/EL4CTEO/blender-skills.git"
+      },
+      "threejs-skills": {
+        "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+        "origin": "https://github.com/cesartevisual/threejs-skills.git"
+      }
+    },
+    "licenses": "MIT ทั้งสองชุด เก็บที่ .agents/skills/*.LICENSE"
+  },
+  "custom": {
+    "status": "CREATED",
+    "total": 35,
+    "source": "tools/skills/custom",
+    "basis": "คำขอในไฟล์แนบและ PROMPT-new.md ไม่พบ Master Prompt ฉบับก่อนสำหรับตรวจเทียบ"
+  },
+  "installation": {
+    "status": "INSTALLED",
+    "total": 89,
+    "files": 226,
+    "relative_links": 89,
+    "lock": ".ai/manifests/skills-lock.json",
+    "local_ownership": ".ai/logs/owned.json"
+  },
+  "discovery": {
+    "status": "VERIFIED",
+    "method": "ทดสอบผ่าน CLI ด้วย HOME และที่เก็บการตั้งค่าชั่วคราวภายในโครงการ ไม่ได้ส่งคำขอไปยังโมเดล",
+    "codex": {
+      "version": "0.149.0",
+      "path": ".agents/skills",
+      "skills/list": 89,
+      "outside": 0,
+      "note": "CLI เตือนว่าสร้าง PATH aliases ในโฟลเดอร์ชั่วคราวไม่ได้ ตรวจรายชื่อสำเร็จ"
+    },
+    "claude_code": {
+      "version": "2.1.276",
+      "path": ".claude/skills",
+      "/skills": 89,
+      "outside": 0
+    },
+    "outside_cwd": "/private/var/empty"
+  },
+  "dependencies": {
+    "status": "VERIFIED",
+    "blender": "5.3.1",
+    "ffmpeg": "9.0 ผ่าน imageio-ffmpeg ใน venv",
+    "python": "3.14.7 แบบ --copies ที่ .ai/venv",
+    "pip_check": "VERIFIED",
+    "missing_required": [],
+    "node_installs": "SKIPPED",
+    "versions": ".ai/config/dependencies.json"
+  },
+  "validation": {
+    "status": "VERIFIED",
+    "quick_validate": 89,
+    "manage_validate": 89,
+    "blender_tools_listed": 45,
+    "pose_frames": 536,
+    "actions": 14,
+    "preview": "Attack 22 เฟรม 1280 × 720 ที่ 30 FPS เรนเดอร์ Cycles เข้ารหัส H.264 และถอดรหัสครบ ตรวจภาพ 4 จังหวะ",
+    "commands": [
+      "install",
+      "restore",
+      "update",
+      "validate",
+      "list",
+      "doctor",
+      "sync",
+      "route",
+      "uninstall --dry-run"
+    ],
+    "tests": "สำเนาทดสอบภายใน .ai/tmp ผ่านการกู้คืนจากศูนย์ ถอนจริง ติดตั้งซ้ำ ป้องกันไฟล์แก้เอง โฟลเดอร์มีอยู่ก่อน ลิงก์ข้ามขอบเขตและการเลือกทักษะภาษาไทยกับอังกฤษ"
+  },
+  "isolation": {
+    "status": "VERIFIED",
+    "scope": "เส้นทางติดตั้ง ลิงก์ การค้นพบในโปรเจกต์และจากนอกโปรเจกต์ และไม่พบชื่อทักษะทั้ง 89 ในโฟลเดอร์ส่วนกลางที่ตรวจ",
+    "runtime_changes": "SKIPPED",
+    "global_install": "SKIPPED",
+    "global_plugin_registration": "SKIPPED",
+    "global_mcp": "SKIPPED",
+    "shell_profile_changes": "SKIPPED"
+  },
+  "global_changes": {
+    "status": "UNTESTED",
+    "observed": "ขนาด เวลาแก้ไขและโหมดของ ~/.codex/config.toml, ~/.claude/settings.json, ~/.codex/AGENTS.md, ~/.claude/CLAUDE.md และไฟล์เชลล์ที่ระบุไม่เปลี่ยนหรือยังไม่มีเหมือนเดิม ตรวจพบข้อมูลไฟล์เปลี่ยนใน ~/.codex/skills/.system, ~/.claude/skills/synced, ~/.claude/plugins และ ~/.claude.json ระหว่างงาน ระบุสาเหตุไม่ได้ ไม่มีการย้อนแก้ไฟล์เหล่านี้",
+    "limits": "ไม่ได้ตรวจทุกไฟล์ในเครื่องหรือทุกโครงการ จึงไม่ยืนยันว่าไม่มีการเปลี่ยนแปลงอื่นเลย"
+  },
+  "untested": {
+    "status": "UNTESTED",
+    "items": [
+      "เครื่องมือชุมชนทุกตัวในงานผลิต",
+      "การตัดสินใจของโมเดลต่อทุกคำขอ",
+      "ระบบอื่นนอก macOS arm64",
+      "ความตรงกับ Master Prompt ที่ไม่ได้แนบ"
+    ]
+  },
+  "examples": [
+    "ปรับท่าเดินกวนอูให้เป็นธรรมชาติ",
+    "ออกแบบเมืองจีนโบราณ",
+    "ทำวิดีโอคัตซีนท่าไม้ตาย"
+  ],
+  "management": [
+    "python3 tools/skills/manage.py update",
+    "python3 tools/skills/manage.py uninstall --dry-run",
+    "python3 tools/skills/manage.py uninstall"
+  ],
+  "guide": "docs/ai-skills/README.md",
+  "disk_KiB": {
+    ".ai": 260772,
+    ".agents": 1892,
+    ".claude": 0,
+    "tools": 176,
+    "docs/ai-skills": 8,
+    "docs/animation": 4,
+    "docs/environment": 4,
+    "docs/game-art": 4,
+    "docs/cinematics": 4
+  }
+}

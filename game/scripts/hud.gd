@@ -19,6 +19,7 @@ const TRAINING := {
 	&"Skill": "ง้าวผ่าธาร", &"Guard": "ตั้งรับ", &"Dodge": "หลบ",
 	&"Ready": "เตรียมรบ", &"Hit": "ถูกโจมตี", &"Defeat": "ล้มแล้วลุก",
 	&"Salute": "คำนับ", &"Victory": "ชนะศึก", &"Idle": "พักง้าว",
+	&"Combo": "คอมโบ 3 ฟัน", &"Movie": "ดูท่าไม้ตาย",
 }
 const ENERGY := 60
 const TOUCH_ACTIONS := [&"Attack", &"Skill"]
@@ -122,7 +123,7 @@ func _ready() -> void:
 	menu.add_child(details)
 	details.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	menu.add_child(moves)
-	moves.columns = 3
+	moves.columns = 4
 	for clip: StringName in TRAINING:
 		var button := Button.new()
 		_button(button, moves, TRAINING[clip], motion_requested.emit.bind(clip))
@@ -240,7 +241,7 @@ func show_menu(page: String) -> void:
 	details.visible = not credits.visible
 	match page:
 		"ฝึกง้าว":
-			details.text = "แตะชื่อท่าเพื่อลองใช้ง้าวมังกรเขียว" if touch else "J ฟันต่อเนื่อง   K ง้าวผ่าธาร   L ตั้งรับ   Space หลบ"
+			details.text = "แตะชื่อท่าเพื่อลองใช้ง้าวมังกรเขียว" if touch else "J ฟัน   C คอมโบ   K ง้าวผ่าธาร   U คัตซีน   L ตั้งรับ   Space หลบ"
 		"เครดิต":
 			credits.text = "Three Kingdoms Endless War\n\nGodot Engine\n" + Engine.get_license_text()
 			credits.text += "\nNoto Sans Thai\n" + FileAccess.get_file_as_string("res://assets/fonts/OFL.txt")

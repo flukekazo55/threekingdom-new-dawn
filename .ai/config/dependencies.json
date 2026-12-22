@@ -1,0 +1,15 @@
+{
+  "python": ">=3.9",
+  "venv": ".ai/venv",
+  "packages": {"PyYAML": "6.0.5", "imageio-ffmpeg": "0.8.2"},
+  "macos_arm64_cp314_sha256": {
+    "PyYAML": "cc7d000b00dad317f2a7498e5a1dad502aab02e1e174e6bd209e9c7b4eaece4b",
+    "imageio-ffmpeg": "113f7c0b6ea4bbc67005ddb0d8b63ed27a35b01c13c79ea9c459442f627aa4f3"
+  },
+  "blender": ["5.2", "5.3"],
+  "node_packages": {},
+  "package_manager": "corepack pnpm",
+  "node_directory": ".ai/tools",
+  "reused": {"blender":"5.3.1", "python":"3.14.7", "node":"20.20.2", "codex":"0.149.0", "claude":"2.1.276"},
+  "local": {"pip":"26.2.1", "ffmpeg":"9.0"}
+}

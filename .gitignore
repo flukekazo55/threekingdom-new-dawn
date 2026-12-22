@@ -18,3 +18,13 @@ build/
 .env.*
 *.p12
 *.keystore
+
+# Three Kingdom New Dawn project-local AI tools
+.ai/vendor/
+.ai/cache/
+.ai/tmp/
+.ai/logs/
+.ai/venv/
+.ai/tools/node_modules/
+.ai/tools/bin/
+*.pyc

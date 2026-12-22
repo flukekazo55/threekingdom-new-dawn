@@ -8,10 +8,10 @@ JADE, SILK, DARK, GOLD, LIGHT, BRONZE, RED, BLACK = range(8)
 SKIN, BLUSH, INK, HAIR, PEARL, STEEL, GEM, BROWN = range(8, 16)
 DRAGON, SCALES, BROCADE, LEATHER = range(16, 20)
 SWATCHES = [
-    ('052d22','257346'), ('0b4429','38824c'), ('092128','365553'),
-    ('784116','e9ab42'), ('b07423','ffe19b'), ('522c17','bb7436'),
-    ('6c0f17','e0382a'), ('0b0a12','211d25'), ('932a21','ed5b42'),
-    ('77201b','c53729'), ('0b0c15','272531'), ('14131e','443c48'),
+    ('032419','20683a'), ('082b1e','277343'), ('092128','365553'),
+    ('704012','efb94b'), ('b07423','ffe19b'), ('522c17','bb7436'),
+    ('6c0f17','e0382a'), ('0b0a12','211d25'), ('b63525','f25942'),
+    ('77201b','c53729'), ('080812','24232b'), ('0c0c14','332e38'),
     ('acaeac','fff3dc'), ('606b73','f1f3f7'), ('006035','43cb76'),
     ('1b1014','613929'),
 ]
@@ -111,7 +111,12 @@ def paint():
         if i in (INK,HAIR):
             t += .12*np.sin(u*.65+v*.08) + .08*np.sin(u*.98-v*.09)
         if i in (JADE,SILK):
-            t += .034*np.sin(u*.62+v*1.4)*np.cos(u*.69-v)
+            t += .08*np.sin(u*.62+v*1.4)*np.cos(u*.69-v)
+            t += .104*np.sin(6*pi*u/256+v*.022)
+        if i==SKIN:
+            t = .29 + .53*np.sin((v/127)*pi*.82)
+        if i==BROWN:
+            t *= .71
         x,y = i%4*256,i//4*128
         cells[y:y+128,x:x+256] = rgb(low) + (rgb(high)-rgb(low))*t[:,:,None]
 
@@ -122,7 +127,7 @@ def paint():
     y,x = np.indices((256,512))
     col = (x%51.2)/51.2-.5
     row = (y+11-21*col*col)%64
-    face = .22 + .51*(1-4*col*col) + .25*np.cos((row-17)/16)
+    face = .11 + .49*(1-4*col*col) + .25*np.cos((row-17)/16)
     scales = rgb('0d1d23')+face[:,:,None]*rgb('33474a')
     scales[(row<3) | (abs(col)>.474)] = rgb('101b1b')
     scales[(row>=3) & (row<5)] = rgb('a37b3f')
@@ -137,13 +142,15 @@ def paint():
                     (9,35),(30,20),(31,-4),(15,-14),(0,-9),(0,4),(14,8)]]
             gold(tile,path,[1,4,7,8,9,10,9,8,6,5,1])
             gold(tile,[(at-35,67),(at+5,26),(at+44,26),(at+76,64),(at+98,76)],[1,6,7,4,1])
+    # Subtle thread and hammered-metal grain. Keep colour stable across builds.
+    cells += np.random.default_rng(524).normal(0,2.25,(1024,1024,1))
     cells[:] = np.clip(cells/255.,0,1)
     image = bpy.data.images.new('JadeAndGold', width=1024, height=1024, alpha=False)
     image.pixels.foreach_set(atlas.ravel())
     image.update()
     image.pack()
     materials = []
-    for name, roughness, metallic in [('Silk',.8,0.), ('ChasedGold',.39,.34)]:
+    for name, roughness, metallic in [('Silk',.8,0.), ('ChasedGold',.46,.41)]:
         mat = bpy.data.materials.new(name)
         if bpy.app.version < (5,0,0):
             mat.use_nodes = True

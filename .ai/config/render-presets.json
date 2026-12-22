@@ -1,0 +1,8 @@
+{
+  "preview": {"width":1280, "height":720, "fps":30, "engine":"CYCLES", "samples":16},
+  "review": {"width":1920, "height":1080, "fps":30, "engine":"CYCLES", "samples":64},
+  "game_views": [[1024,768],[1280,720],[844,390]],
+  "hero_height_fraction":[0.45,0.52],
+  "target_fps":30,
+  "encode":{"codec":"libx264","pixel_format":"yuv420p","crf":18}
+}
