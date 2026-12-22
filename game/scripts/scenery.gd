@@ -8,6 +8,8 @@ const SURFACES := preload("res://assets/scenery/surfaces.png")
 const RELIEF := preload("res://assets/scenery/surfaces_normal.png")
 const FLAT := ["Grass", "Flower", "FarTree", "Pebble", "Slab0", "Slab1", "Slab2", "Slab3", "Reed", "Shrub", "Pagoda", "Rampart", "Pennant"]
 
+const PLOT := 9.0
+
 var meshes := {}
 var placed := {}
 var skin := paint(PAINT)
@@ -31,10 +33,17 @@ func put(piece: String, at: Vector3, yaw := 0.0, size := Vector3.ONE, tint := Co
 
 func build(parent: Node3D) -> void:
 	for piece: String in placed:
-		var node := batch(meshes[piece], placed[piece], skin)
-		if piece in FLAT:
-			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		parent.add_child(node)
+		# Neighbours share a batch, so whatever is out of view is never drawn.
+		var plots := {}
+		for item: Array in placed[piece]:
+			plots.get_or_add(Vector2i((Vector2(item[0].origin.x, item[0].origin.z) / PLOT).floor()), []).append(item)
+		for plot: Vector2i in plots:
+			var node := batch(meshes[piece], plots[plot], skin)
+			if piece in FLAT:
+				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			# Room for the wind.
+			node.extra_cull_margin = 0.4
+			parent.add_child(node)
 	placed.clear()
 
 # Every item is [transform, colour] or [transform, colour, custom data].

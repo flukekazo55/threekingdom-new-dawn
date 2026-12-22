@@ -1,11 +1,13 @@
 extends Node3D
 
-# One resident of the city. All eight share a skeleton in townsfolk.glb.
+# One skinned character. Residents and bandits share the skeleton and cloth shader.
 const TOWN := preload("res://assets/townsfolk/townsfolk.glb")
 const CLOTH := preload("res://shaders/townsfolk.gdshader")
 # Ground covered by one Walk loop, as authored in art/motions.py.
 const STRIDE := 0.8
+const LOOPS := ["Idle", "Walk", "Talk", "Run", "Block"]
 
+var cast := TOWN
 var person := "Keeper"
 var talking := false
 var animator: AnimationPlayer
@@ -15,7 +17,7 @@ var clip := ""
 var breeze := 0.0
 
 func _ready() -> void:
-	var model := TOWN.instantiate()
+	var model := cast.instantiate()
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D"):
 		if mesh.name == person:
 			body = mesh
@@ -29,15 +31,21 @@ func _ready() -> void:
 	animator = model.get_node("AnimationPlayer")
 	animator.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	for title in animator.get_animation_list():
-		animator.get_animation(title).loop_mode = Animation.LOOP_LINEAR
+		if title.get_slice("_", 1) in LOOPS:
+			animator.get_animation(title).loop_mode = Animation.LOOP_LINEAR
 	animate(0.0, 0.0)
 
-func animate(delta: float, distance: float) -> void:
-	breeze += delta * 4.2
-	fabric.set_shader_parameter("phase", breeze)
-	var next := "Walk" if distance > 0.0001 else "Talk" if talking else "Idle"
+func act(next: String, blend := 0.2) -> void:
 	if next != clip:
 		clip = next
-		animator.play(person + "_" + clip, 0.2)
+		animator.play(person + "_" + clip, blend)
+
+func blow(delta: float) -> void:
+	breeze += delta * 4.2
+	fabric.set_shader_parameter("phase", breeze)
+
+func animate(delta: float, distance: float) -> void:
+	blow(delta)
+	act("Walk" if distance > 0.0001 else "Talk" if talking else "Idle")
 	# Steps follow the ground covered, so planted feet do not slide.
 	animator.advance(distance / (STRIDE * scale.x) * animator.current_animation_length if clip == "Walk" else delta)

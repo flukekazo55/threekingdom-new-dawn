@@ -1,9 +1,10 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/world.gd" id="2_world"]
 [ext_resource type="PackedScene" path="res://scenes/GuanYu.tscn" id="3_figure"]
 [ext_resource type="Script" path="res://scripts/hud.gd" id="4_hud"]
+[ext_resource type="Script" path="res://scripts/battle.gd" id="5_battle"]
 
 [sub_resource type="CapsuleShape3D" id="PlayerShape"]
 radius = 0.29
@@ -63,6 +64,9 @@ directional_shadow_max_distance = 32.0
 
 [node name="World" type="Node3D" parent="."]
 script = ExtResource("2_world")
+
+[node name="Battle" type="Node3D" parent="."]
+script = ExtResource("5_battle")
 
 [node name="Player" type="CharacterBody3D" parent="."]
 collision_layer = 4

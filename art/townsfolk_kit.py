@@ -393,7 +393,7 @@ class Person:
         self.grid(rings,color,'head',cell,caps=(False,True),**kw)
 
     # --- finishing -----------------------------------------------------------
-    def finish(self, rig, material, scene):
+    def finish(self, rig, material, scene, limit=9000):
         mesh = bpy.data.meshes.new(self.name)
         mesh.from_pydata([TO_BLENDER @ v for v in self.verts],[],self.faces)
         mesh.materials.append(material)
@@ -424,12 +424,12 @@ class Person:
         mesh.calc_loop_triangles()
         count = len(mesh.loop_triangles)
         print(self.name,count,'triangles')
-        assert count <= 9000, self.name
+        assert count <= limit, self.name
         return obj
 
 
-def patterns():
-    """Original pale patterns, multiplied by vertex colour in the game."""
+def patterns(swap=None):
+    """Original pale patterns, multiplied by vertex colour in the game. swap replaces cells by index."""
     size = 256
     v,u = np.indices((size,size))/size
     rng = np.random.default_rng(88)
@@ -452,6 +452,7 @@ def patterns():
     cells[WOOD] = .86+.08*np.sin(v*tau*10+1.5*np.sin(u*tau*2))+.05*np.sin(v*tau*37)
     atlas = np.ones((size*2,size*4,4),dtype=np.float32)
     for i,cell in enumerate(cells):
+        cell = (swap or {}).get(i,cell)
         tile = np.clip(cell+rng.normal(0,.008,cell.shape),0,1)
         atlas[i//4*size:(i//4+1)*size, i%4*size:(i%4+1)*size,:3] = tile[...,None]
     image = bpy.data.images.new('TownPatterns',width=size*4,height=size*2,alpha=False)
@@ -493,15 +494,16 @@ def armature(scene):
     return rig
 
 
-def solve(phase, walk=False, lean=0., turn=0., nod=0., look=0., tilt=0., bob=.004, blink=0., hands=None, spin=0.):
-    """Whole-body pose. hands maps L/R to (target, grip rotation or None)."""
+def solve(phase, walk=False, lean=0., turn=0., nod=0., look=0., tilt=0., bob=.004, blink=0., hands=None, spin=0.,
+          gait='Stroll', low=0., stance=0.):
+    """Whole-body pose. hands maps L/R to (target, grip rotation or None). stance puts the left foot forward."""
     breath = sin(phase)
     if walk:
         low = -.02+.011*cos(2*phase-.4)
         pelvis = frame(REST['pelvis'],8*breath,offset=(.017*cos(phase),low,0))
         spine = pelvis @ frame(REST['spine'],-13*breath+turn,2.5+lean+cos(2*phase),-1.8*cos(phase))
     else:
-        pelvis = frame(REST['pelvis'],turn*.3,offset=(.006*sin(phase),-.006,0))
+        pelvis = frame(REST['pelvis'],turn*.3,offset=(.006*sin(phase),-.006+low,0))
         spine = pelvis @ frame(REST['spine'],turn*.7,lean,.6*breath,(0,bob*breath,0))
     head = spine @ frame(REST['head'],look-(turn*.6 if not walk else -5*breath),nod-lean*.6+.8*breath,tilt)
     result = {'root':Matrix.Identity(4),'pelvis':pelvis,'spine':spine,'head':head,
@@ -532,10 +534,12 @@ def solve(phase, walk=False, lean=0., turn=0., nod=0., look=0., tilt=0., bob=.00
         thigh,shin,boot = (f'{k}.{side}' for k in ('thigh','shin','foot'))
         foot,pitch = REST[boot].copy(),0.
         if walk:
-            travel,lift,pitch = step(phase/tau+(0 if s == 1 else .5),'Stroll')
+            travel,lift,pitch = step(phase/tau+(0 if s == 1 else .5),gait)
             foot.z += travel
             foot.y += lift
             foot.x -= s*.02
+        else:
+            foot.z += s*stance
         hip = pelvis @ REST[thigh]
         knee = bend(hip,foot,.1655,vec((.15*s,0,1)))
         result[thigh] = reach(REST[thigh],REST[shin],hip,knee,uniform=True)

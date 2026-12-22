@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Main = preload("res://scripts/main.gd")
+const Save = preload("res://scripts/save.gd")
 const Hero = preload("res://scripts/guan_yu.gd")
 const SCENE := preload("res://scenes/Main.tscn")
 
@@ -10,6 +11,10 @@ var count := 0
 var failures := 0
 
 func _initialize() -> void:
+	# Never the player's own save.
+	Save.path = "user://test_guan_yu.json"
+	for end: String in ["", ".bak", ".new", ".broken"]:
+		DirAccess.remove_absolute(Save.path + end)
 	_run.call_deferred()
 
 func _check(ok: bool, message: String) -> void:
@@ -168,9 +173,11 @@ func _check_cloak() -> void:
 	hero.rotation.y = 0
 	await _frames(60)
 
-func _check_layout() -> void:
+func _check_layout(touch: bool) -> void:
 	var hud := game.hud
 	var old := root.size
+	hud.touch = touch
+	hud._layout()
 	for screen: Vector2i in [Vector2i(667, 375), Vector2i(844, 390), Vector2i(960, 540), Vector2i(1024, 768), Vector2i(1280, 720)]:
 		root.size = screen
 		await _frames(3)
@@ -179,10 +186,13 @@ func _check_layout() -> void:
 			if hud.tray.visible != open:
 				hud.toggle_emotions()
 			await _frames(2)
-			var boxes: Dictionary[String, Rect2] = {"quest": hud.quest.get_global_rect(), "log": hud.log_box.get_global_rect()}
-			boxes["talk"] = Rect2(hud.action_center - Vector2.ONE * 30, Vector2.ONE * 60)
-			boxes["stick"] = Rect2(hud.pad_center - Vector2.ONE * 76, Vector2.ONE * 152)
-			for button: Button in hud.pads.values() + hud.emotions.values() + [hud.toggle] + hud.toolbar.get_children():
+			var boxes: Dictionary[String, Rect2] = {"quest": hud.quest.get_global_rect()}
+			if hud.log_box.visible:
+				boxes["log"] = hud.log_box.get_global_rect()
+			if touch:
+				boxes["talk"] = Rect2(hud.action_center - Vector2.ONE * 30, Vector2.ONE * 60)
+				boxes["stick"] = Rect2(hud.pad_center - Vector2.ONE * 76, Vector2.ONE * 152)
+			for button: Button in hud.pads.values() + hud.emotions.values() + [hud.toggle, hud.flask] + hud.toolbar.get_children():
 				if button.is_visible_in_tree():
 					boxes[button.text if button.text else button.caption] = button.get_global_rect()
 			var names := boxes.keys()
@@ -197,6 +207,17 @@ func _check_layout() -> void:
 						hit = a.get_center().distance_to(b.get_center()) < (a.size.x + b.size.x) / 2 - 0.5
 					_check(not hit, "%s overlaps %s at %s" % [names[i], names[j], screen])
 	hud.toggle_emotions()
+	for screen: Vector2i in [Vector2i(667, 375), Vector2i(844, 340), Vector2i(1280, 720)]:
+		root.size = screen
+		await _frames(3)
+		for page: String in ["ตั้งค่า", "สถานะ", "แผนที่", "ฝึกง้าว", "ร้านค้า"]:
+			hud.show_shop(game.battle, "ทดสอบ")
+			game.open_menu(page)
+			await _frames(2)
+			await process_frame
+			var panel: Rect2 = hud.menu.get_parent().get_global_rect()
+			_check(Rect2(Vector2.ZERO, screen).encloses(panel), "%s menu fits %s: %s" % [page, screen, panel])
+		game.open_menu("")
 	root.size = old
 	await _frames(3)
 
@@ -289,7 +310,11 @@ func _run() -> void:
 	_check(game.move_finger == -1 and game.hud.stick == Vector2.ZERO, "Stick releases during the swing")
 	await _frames(60)
 	await _check_controls()
-	await _check_layout()
+	var was := game.hud.touch
+	await _check_layout(false)
+	await _check_layout(true)
+	game.hud.touch = was
+	game.hud._layout()
 	var start := game.player.position
 	var crowd := game.world.street.people
 	_check(crowd.size() == 7, "Three vendors and four pedestrians")

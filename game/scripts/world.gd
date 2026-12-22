@@ -8,14 +8,24 @@ const SKY := preload("res://shaders/sky.gdshader")
 const CONTACT := preload("res://shaders/contact.gdshader")
 const DRIFT := preload("res://shaders/drift.gdshader")
 const WATER := preload("res://shaders/water.gdshader")
+const FLAME := preload("res://shaders/flame.gdshader")
 const KEEPER := Vector3(-1.44, 0, 1.69)
 const KEEPER_YAW := 0.43
 const WELL := Vector3(-2.98, 0, 1.0)
 const CART := Vector3(0.87, 0.52, -0.93)
 const GATE_Z := 9.0
+enum {VILLAGE, FIELD, CAMP}
+const NAMES := ["เมืองชิงหลิว", "ทุ่งต้นอ้อ", "ค่ายโพกผ้าเหลือง"]
+# Where each gate leads. The key is the side of the area it stands on.
+const ROADS := [{-1: FIELD}, {1: VILLAGE, -1: CAMP}, {1: FIELD}]
+const BOSS := Vector3(0, 0.02, -3.4)
+const FIRES := [Vector3(-5.4, 0, -4.6), Vector3(5.4, 0, -4.6), Vector3(-6.6, 0, 3.6), Vector3(6.6, 0, 3.6)]
 const PEACHES := [Vector3(-4.82, 0, 6.2), Vector3(-4.28, 0, -6.51)]
 
-var field := false
+var area := VILLAGE
+# The road north of the field stays barred until the bandits are gone.
+var barred := false
+var bar: Node3D
 var keeper: Figure
 var guest := Vector3.ZERO
 var street: Street
@@ -24,37 +34,59 @@ var art := Scenery.new()
 var rng := RandomNumberGenerator.new()
 var shades: Array = []
 var drifts: Array = []
+var flames: Array = []
 
-func load_area(to_field: bool) -> void:
+func load_area(place: int) -> void:
 	for node in get_children():
 		node.free()
-	field = to_field
+	area = place
+	bar = null
 	keeper = null
 	street = null
-	rng.seed = 127 if field else 43
+	rng.seed = [43, 127, 311][area]
 	_solid(Vector3(0, -0.25, 0), Vector3(28, 0.5, 20), false)
 	for side: int in [-1, 1]:
 		_solid(Vector3(side * 14.1, 1, 0), Vector3(0.2, 2, 20), false)
 		_solid(Vector3(0, 1, side * 10.1), Vector3(28, 2, 0.2), false)
 		_fence(Vector3(14 * side, 0, 0), 20, true)
-		_fence(Vector3(7.92 * side, 0, gate_z()), 12.16, false)
-	_fence(Vector3(0, 0, -gate_z() * 1.1), 28, false)
+		if ROADS[area].has(side):
+			for half: int in [-1, 1]:
+				_fence(Vector3(7.92 * half, 0, side * GATE_Z), 12.16, false)
+		else:
+			_fence(Vector3(0, 0, side * GATE_Z * 1.1), 28, false)
 	_backdrop()
 	_road()
-	_gate()
-	if field:
-		_field()
-	else:
-		_village()
+	for side: int in ROADS[area]:
+		_gate(side * GATE_Z, ROADS[area][side] == CAMP or area == CAMP)
+	match area:
+		VILLAGE:
+			_village()
+		FIELD:
+			_field()
+		CAMP:
+			_camp()
 	_meadow()
 	art.build(self)
 	_finish()
 
-func gate_z() -> float:
-	return GATE_Z if field else -GATE_Z
+# The side of the gate being walked through, or 0.
+func at_gate(point: Vector3) -> int:
+	var side := int(signf(point.z))
+	return side if ROADS[area].has(side) and absf(point.x) < 1.65 and absf(point.z - side * GATE_Z) < 0.51 else 0
 
-func at_gate(point: Vector3) -> bool:
-	return absf(point.x) < 1.65 and absf(point.z - gate_z()) < 0.51
+# The closest market stall, or INF outside the village.
+func stall_near(point: Vector3) -> Vector3:
+	var best := Vector3.INF
+	if street:
+		for stall: Vector3 in Street.STALLS:
+			if best == Vector3.INF or point.distance_to(stall) < point.distance_to(best):
+				best = stall
+	return best
+
+func unbar() -> void:
+	if bar:
+		bar.queue_free()
+		bar = null
 
 func _solid(at: Vector3, size: Vector3, blocks_camera := true) -> void:
 	var body := StaticBody3D.new()
@@ -75,7 +107,7 @@ func bend(z: float) -> float:
 # The walkable floor stays level. Only the garden mound and the land outside the fences rise.
 func height(x: float, z: float) -> float:
 	var mound := 0.0
-	if not field:
+	if area == VILLAGE:
 		var r := Vector2((x - 7.4) / 4.25, (z - 1.0) / 3.4).length_squared()
 		mound = 0.95 * pow(maxf(0.0, 1.0 - r), 1.5)
 	var beyond := maxf(absf(x) - 14.8, absf(z) - 12.0)
@@ -106,7 +138,8 @@ func _backdrop() -> void:
 			for corner: int in [0, 1, n, 1, n + 1, n]:
 				land.add_index(j * n + i + corner)
 	var soil := Scenery.paint(GROUND)
-	soil.set_shader_parameter("paved", not field)
+	soil.set_shader_parameter("paved", area == VILLAGE)
+	soil.set_shader_parameter("trampled", 1.0 if area == CAMP else 0.0)
 	var ground := MeshInstance3D.new()
 	ground.mesh = land.commit()
 	ground.material_override = soil
@@ -136,13 +169,13 @@ func _backdrop() -> void:
 func _road() -> void:
 	for row in 42:
 		var z := row * 0.53 - 10.86
-		if not field:
+		if area == VILLAGE:
 			for column in 5:
 				var x := bend(z) + (column - 2) * 0.77 + (row % 2 - 0.5) * 0.32
 				var shade := rng.randf_range(0.82, 1.02)
 				art.put("Slab%d" % rng.randi_range(0, 3), Vector3(x, -0.002 - rng.randf() * 0.006, z), rng.randf_range(-1.5, 1.5) + 180 * (row % 2), Vector3.ONE, Color(shade, shade * rng.randf_range(0.96, 1.0), shade * rng.randf_range(0.88, 1.0)))
 		for side: int in [-1, 1]:
-			if rng.randf() < 0.7:
+			if rng.randf() < 0.7 and area != CAMP:
 				var s := rng.randf_range(0.5, 1.25)
 				art.put("Pebble", Vector3(bend(z) + side * rng.randf_range(2.1, 2.5), 0.01, z), rng.randf() * 360, Vector3(s, s * 0.8, s))
 
@@ -151,6 +184,8 @@ func _meadow() -> void:
 	for i in 2600:
 		var at := Vector3(rng.randf_range(-17, 17), 0, rng.randf_range(-12, 12))
 		if absf(at.x - bend(at.z)) < 2.2 or _covered(at):
+			continue
+		if area == CAMP and Vector2(at.x * 0.72, at.z).length() < 6.4:
 			continue
 		at.y = height(at.x, at.z) - 0.02
 		var s := rng.randf_range(0.7, 1.35)
@@ -180,6 +215,15 @@ func _finish() -> void:
 	under.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(under)
 	shades.clear()
+	if not flames.is_empty():
+		var tongue := QuadMesh.new()
+		tongue.size = Vector2.ONE
+		tongue.center_offset = Vector3(0, 0.5, 0)
+		var fire := Scenery.batch(tongue, flames, Scenery.paint(FLAME))
+		fire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		fire.extra_cull_margin = 1.0
+		add_child(fire)
+		flames.clear()
 	if not drifts.is_empty():
 		var card := QuadMesh.new()
 		card.size = Vector2.ONE
@@ -201,13 +245,38 @@ func _tree(piece: String, at: Vector3, size: float) -> void:
 func _fence(at: Vector3, length: float, along_z: bool) -> void:
 	var axis := Vector3.BACK if along_z else Vector3.RIGHT
 	var n := roundi(length / 1.55)
+	# The camera looks north, so the side behind it keeps a low fence it can see over.
+	if area == CAMP and (along_z or at.z < 0):
+		for i in n:
+			art.put("Palisade", at + axis * length * ((i + 0.5) / n - 0.5), (-90 if along_z else 0) + 180 * (i % 2), Vector3(length / n / 1.55, rng.randf_range(0.94, 1.06), 1))
+		_solid(at + Vector3.UP * 1.1, Vector3(0.3, 2.2, 0.3) + axis * length)
+		return
 	for i in n:
 		art.put("Fence", at + axis * length * ((i + 0.5) / n - 0.5), -90 if along_z else 0, Vector3(length / n / 1.55, 1, 1))
 	art.put("Post", at + axis * length * 0.5)
-	_solid(at + Vector3.UP * 0.5, Vector3(0.151, 0.997, 0.151) + axis * length)
+	_solid(at + Vector3.UP * 0.5, Vector3(0.151, 0.997, 0.151) + axis * length, false)
 
-func _gate() -> void:
-	var base := Vector3(0, 0, gate_z())
+func _gate(z: float, rough: bool) -> void:
+	var base := Vector3(0, 0, z)
+	if rough:
+		art.put("CampGate", base)
+		for side: int in [-1, 1]:
+			_solid(base + Vector3(1.9 * side, 1.7, 0), Vector3(0.4, 3.4, 0.4))
+			_shade(base + Vector3(1.9 * side, 0, 0), Vector2(0.5, 0.5))
+		if barred and area == FIELD:
+			bar = StaticBody3D.new()
+			bar.position = base + Vector3(0, 0, 0.6)
+			add_child(bar)
+			var spikes := MeshInstance3D.new()
+			spikes.mesh = art.meshes["Barricade"]
+			spikes.material_override = art.skin
+			bar.add_child(spikes)
+			var block := CollisionShape3D.new()
+			block.shape = BoxShape3D.new()
+			block.shape.size = Vector3(3.5, 2.4, 0.6)
+			block.position.y = 1.2
+			bar.add_child(block)
+		return
 	art.put("Gate", base)
 	for side: int in [-1, 1]:
 		var post := base + Vector3(1.85 * side, 1.55, 0)
@@ -320,6 +389,43 @@ func _field() -> void:
 	_solid(CART, Vector3(1.9, 1.05, 1.47))
 	_shade(CART, Vector2(1.7, 1.9), 0.5)
 	art.put("Cart", CART)
+	# The stolen supplies, piled up beside the road north.
+	for item: Array in [["Crate", 2.9, -8.1, 0.55], ["Crate", 3.5, -8.35, 0.55], ["Sacks", 4.4, -8.1, 0.7], ["Barrel", -2.75, -8.2, 0.45], ["Jar", -3.3, -8.0, 0.45]]:
+		_prop(item[0], Vector3(item[1], 0, item[2]), 1.0, item[3])
+
+# An open fighting ring with everything solid kept to its edge.
+func _camp() -> void:
+	art.put("Altar", Vector3(0, 0, -7.1))
+	_solid(Vector3(0, 0.6, -7.3), Vector3(4.4, 1.2, 2.2), false)
+	_shade(Vector3(0, 0, -7.1), Vector2(4.6, 2.6), 0.55)
+	for item: Array in [[-10.2, -5.6, 38], [10.2, -5.6, -38], [-11.0, 0.6, 82], [11.0, 0.6, -82], [-9.6, 6.4, 128], [9.6, 6.4, -128]]:
+		var at := Vector3(item[0], 0, item[1])
+		art.put("Tent", at, item[2])
+		_solid(at + Vector3.UP, Vector3(2.7, 2, 2.7))
+		_shade(at, Vector2(2.7, 2.7), 0.5, item[2])
+	for x: float in [-3.3, 3.3]:
+		_banner("BannerYellow", Vector3(x, 0, -6.0))
+		# Out of the lane where the dragon film is shot.
+		_banner("BannerYellow", Vector3(x * 1.8, 0, 8.0))
+		_banner("BannerYellow", Vector3(x * 2.45, 0, -1.9))
+	for at: Vector3 in FIRES:
+		art.put("Brazier", at)
+		_solid(at + Vector3.UP * 0.5, Vector3(0.55, 1, 0.55), false)
+		_shade(at, Vector2.ONE * 0.4, 0.5)
+		flames.append([Transform3D(Basis.from_scale(Vector3(0.95, 1.25, 1)), at + Vector3.UP * 0.86), Color.WHITE, Color(rng.randf(), 0, 0, 0)])
+		for i in 3:
+			drifts.append([Transform3D(Basis(), at + Vector3.UP * 1.7), Color.WHITE, Color(i / 3.0 + rng.randf() * 0.2, 0.22, 0, 0.2)])
+	# Only the pair by the altar casts real light; the rest glow by shader.
+	for at: Vector3 in [FIRES[0], FIRES[1]]:
+		var lamp := OmniLight3D.new()
+		lamp.light_color = Color("ff9440")
+		lamp.light_energy = 2.2
+		lamp.omni_range = 6.5
+		lamp.position = at + Vector3.UP * 1.5
+		add_child(lamp)
+	for item: Array in [["Drum", -4.6, -6.9, 0.8], ["Drum", 4.6, -6.9, 0.8], ["Crate", -8.2, -7.6, 0.55], ["Barrel", 8.1, -7.4, 0.45], ["Sacks", 8.8, 3.2, 0.7],
+			["Crate", -8.4, 3.4, 0.55], ["Hay", 12.3, 3.8, 0.9], ["Hay", -12.4, -2.7, 0.9], ["Jar", 7.6, -7.9, 0.45]]:
+		_prop(item[0], Vector3(item[1], 0, item[2]), 1.0, item[3])
 
 func _process(delta: float) -> void:
 	if keeper:

@@ -4,6 +4,8 @@ render_mode cull_disabled;
 // UV2 comes from art/townsfolk.py: x is how freely the cloth moves, y marks polished metal.
 uniform sampler2D pattern : source_color, filter_linear_mipmap;
 uniform float phase = 0.0;
+// Struck bandits light up for a moment.
+uniform float flash = 0.0;
 
 void vertex() {
 	float wave = sin(phase + VERTEX.y * 11.0 + VERTEX.x * 7.0) + 0.45 * sin(phase * 1.7 + VERTEX.z * 13.0 - VERTEX.y * 6.0);
@@ -18,7 +20,7 @@ void vertex() {
 void fragment() {
 	ALBEDO = COLOR.rgb * texture(pattern, UV).rgb;
 	// A little fill keeps faces friendly under awnings and eaves.
-	EMISSION = ALBEDO * 0.15;
+	EMISSION = ALBEDO * 0.15 + vec3(1.0, 0.86, 0.6) * flash;
 	METALLIC = UV2.y * 0.6;
 	ROUGHNESS = mix(0.82, 0.38, UV2.y);
 }

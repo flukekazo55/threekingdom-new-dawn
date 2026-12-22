@@ -373,7 +373,7 @@ def lantern():
     return m
 
 
-def banner(name, color):
+def banner(name, color, hem=GILT, mark=CREAM):
     """Tall market banner on a pole. The cloth hangs from the yard and stays tied to the pole."""
     m = Model(name)
     m.lathe([(.14,0),(.15,.05),(.1,.16),(.05,.17)],ROCK,STONE,n=12)
@@ -384,11 +384,11 @@ def banner(name, color):
         return (.05+.74*u,2.72-1.72*v+.1*(v**6)*(abs(2*u-1)-1),.02*sin(u*9+v*7)*v)
     def paint(u, v):
         edge = u < .06 or u > .94 or v < .03 or v > .93
-        return GILT if edge else color
+        return hem if edge else color
     loose = lambda u,v:min(1,(v*(.25+.75*u))*1.15)
     m.cloth(at,18,26,paint,loose,out=(0,0,1))
-    m.crest(at,loose,(.5,.4),[(.0,.095),(.165,.205)],CREAM)
-    m.crest(at,loose,(.5,.4),[(.112,.15)],GILT,40,8)
+    m.crest(at,loose,(.5,.4),[(.0,.095),(.165,.205)],mark)
+    m.crest(at,loose,(.5,.4),[(.112,.15)],hem,40,8)
     return m
 
 
@@ -718,11 +718,191 @@ def props():
     return [jar,crate,barrel,sacks,pot,lamp,hay]
 
 
+# --- the Yellow Turban camp -------------------------------------------------------
+
+RAW, SOOT, IRON = rgb('9a6a40'), rgb('3a2c2a'), rgb('4b4e58')
+SAFFRON, PLUM = rgb('eaa516'), rgb('43264a')
+
+
+def stake(m, x, z, h, r, tilt=0., color=RAW):
+    """A log sharpened to a pale point."""
+    a = v3(x,-.05,z); top = v3(x+tilt,h,z+tilt*.4)
+    m.tube([a,a+(top-a)*.5,top],[r*1.08,r,r*.94],color*rng.uniform(.8,1.08),BARK,7,caps=False)
+    m.tube([top,top+(top-a)*.05,top+(top-a)*.13],[r*.94,r*.6,.004],PALE*1.05,WOOD,7,caps=False)
+
+
+def lash(m, x, y, z, r, color=rgb('d9b978')):
+    for k in (-1,0,1):
+        m.lathe([(r,y+k*.028-.013),(r+.014,y+k*.028),(r,y+k*.028+.013)],color,STRAW,(x,0,z),8)
+
+
+def palisade():
+    """One 1.55 m bay of sharpened logs bound to two rails."""
+    m = Model('Palisade')
+    for i in range(7):
+        x = -.775+1.55*(i+.5)/7
+        stake(m,x,rng.uniform(-.02,.02),1.86+.17*sin(i*2.3)+rng.uniform(-.05,.05),.107,rng.uniform(-.02,.02))
+    for y in (.62,1.42):
+        m.tube([(-.8,y,.13),(0,y+.02,.14),(.8,y,.13)],.05,TIMBER,WOOD,6)
+        for x in (-.443,.443):
+            lash(m,x,y,.03,.118)
+    return m
+
+
+def camp_gate():
+    """Log gateway with a watch roof, a yellow name board and two hanging cloths."""
+    m = Model('CampGate')
+    for s in (-1,1):
+        for dx,h in ((0,3.55),(.3,2.7)):
+            stake(m,s*(1.9+dx),0,h,.15 if dx == 0 else .12,0,RAW*.95)
+        for y in (.7,2.2):
+            lash(m,s*1.9,y,0,.165)
+        m.tube([(s*1.9,1.9,0),(s*1.2,2.86,0)],.065,TIMBER,WOOD,7)
+    for y,r in ((2.86,.11),(3.3,.085)):
+        m.tube([(-2.45,y,0),(0,y+.03,0),(2.45,y,0)],r,RAW*.85,BARK,8)
+    m.block((0,3.08,.1),(1.9,.4,.07),PLUM,WOOD,.02)
+    m.block((0,3.08,.13),(1.76,.28,.05),SAFFRON,WOOD,.01)
+    for x in (-.55,0,.55):
+        m.lathe([(0,.03),(.1,.025),(.12,0)],RED,CLOTH,(x,3.08,.15),12,(0,90,0))
+    # Horned skull charms at the post tops.
+    for s in (-1,1):
+        m.ball((s*1.9,3.12,.17),(.1,.12,.09),CREAM,PLASTER,10,7)
+        m.ball((s*1.9,3.02,.2),(.06,.06,.06),CREAM*.9,PLASTER,8,5)
+        for e in (-1,1):
+            m.ball((s*1.9+e*.04,3.13,.25),(.024,.028,.02),SOOT,PLASTER,6,4)
+            m.tube(curve([(s*1.9+e*.08,3.2,.15),(s*1.9+e*.2,3.24,.15),(s*1.9+e*.25,3.38,.15)],6),[.03,.029,.026,.02,.013,.003],PALE,WOOD,6)
+    for s in (-1,1):
+        m.cloth(lambda u,v:(s*(.62+.74*u),2.76-1.0*v-.12*(1-abs(2*u-1))*v,.02*sin(u*8)*v),8,12,
+                lambda u,v: PLUM if u < .1 or u > .9 or v > .9 else SAFFRON,lambda u,v:.8*v,out=(0,0,1))
+    return m
+
+
+def barricade():
+    """Crossed spikes on a log, blocking the way."""
+    m = Model('Barricade')
+    m.tube([(-1.62,.62,0),(1.62,.62,0)],.1,RAW*.85,BARK,8)
+    for i in range(9):
+        x = -1.5+.375*i
+        for s in (-1,1):
+            a,b = v3(x+s*.04,-.02,s*.52),v3(x+s*.04,1.36,-s*.5)
+            m.tube([a,(a+b)/2,b],[.05,.05,.047],RAW*rng.uniform(.85,1.1),BARK,6,caps=False)
+            m.tube([b,b+(b-a)*.12],[.047,.003],PALE,WOOD,6,caps=False)
+        lash(m,x,.62,0,.1)
+    m.cloth(lambda u,v:(-.34+.68*u,.98-.5*v,.36+.05*sin(u*7)*v+.05*v),8,8,lambda u,v: PLUM if v > .88 else SAFFRON,lambda u,v:.6*v,out=(0,0,1))
+    return m
+
+
+def tent():
+    """Eight-sided campaign tent: patched canvas, a scalloped valance and an open flap facing +Z."""
+    m = Model('Tent')
+    canvas, stripe = rgb('d9b98a'), rgb('c4871f')
+    n = 8
+    ring = lambda r,y,sub=1: [(r*sin(tau*k/(n*sub)),y,r*cos(tau*k/(n*sub))) for k in range(n*sub)]
+    for k in range(n):
+        a0,a1 = tau*(k-.5)/n,tau*(k+.5)/n
+        color = canvas if k%2 else canvas*.86
+        if k:
+            m.cloth(lambda u,v:(1.42*sin(a0+(a1-a0)*u)*(1+.05*v),1.32-1.32*v,1.42*cos(a0+(a1-a0)*u)*(1+.05*v)),6,5,color,lambda u,v:.12*sin(pi*v),out=(sin(tau*k/n),0,cos(tau*k/n)))
+        roof = stripe if k%2 else canvas*1.05
+        m.cloth(lambda u,v:tuple((lambda r,y,a:(r*sin(a),y,r*cos(a)))(.05+1.52*v,2.5-1.18*v-.16*sin(pi*v),a0+(a1-a0)*u)),6,9,roof,lambda u,v:.1*sin(pi*v),out=(sin(tau*k/n),1.2,cos(tau*k/n)))
+        m.cloth(lambda u,v:((1.575+.02*v)*sin(a0+(a1-a0)*u),1.325-(.13+.12*sin(pi*u))*v,(1.575+.02*v)*cos(a0+(a1-a0)*u)),8,3,
+                lambda u,v: PLUM if v > .6 else SAFFRON,lambda u,v:.5*v,out=(sin(tau*k/n),0,cos(tau*k/n)))
+        m.tube([(1.46*sin(a0),0,1.46*cos(a0)),(1.46*sin(a0),1.34,1.46*cos(a0))],.035,TIMBER,WOOD,6)
+        # Guy ropes and pegs.
+        p = v3(sin(a0),0,cos(a0))
+        m.tube([p*1.56+v3(0,1.3,0),p*2.05+v3(0,.04,0)],.011,rgb('d9c08c'),STRAW,4)
+        m.block(p*2.05+v3(0,.06,0),(.05,.16,.05),TIMBER,bevel=0)
+    # A dark doorway with one flap tied back.
+    m.grid([[(x*.5,y,1.29) for x in (-1,0,1)] for y in (0,.6,1.28)],SOOT*.6,CLOTH,out=(0,0,1),ao=.5)
+    m.cloth(lambda u,v:(-.56+(.52-.38*sin(pi*min(1,v*1.25))*u)*u,1.3-1.26*v,1.34+.05*sin(u*9)),8,9,canvas*1.08,lambda u,v:.45*u*v,out=(0,0,1))
+    m.lathe([(.05,2.42),(.1,2.5),(.06,2.6),(.02,2.68),(0,2.86)],GILT,GOLD,n=9)
+    m.cloth(lambda u,v:(.03+.5*v,2.84-.24*u*(1-v)-.12*v,0),4,9,SAFFRON,lambda u,v:v**.8,out=(0,0,1))
+    m.block((.95,.45,1.18),(.34,.3,.02),rgb('8f5a2e'),CLOTH,0,(35,0,8))
+    return m
+
+
+def altar():
+    """The rite of the yellow sky: stone steps, a draped table, incense and a sun disc."""
+    m = Model('Altar')
+    for w,h,d,y in ((4.5,.2,2.5,.1),(3.7,.2,1.9,.3)):
+        m.block((0,y,0),(w,h,d),ROCK*.9,STONE,.03,cut=.5)
+    m.block((0,.84,.1),(2.1,.09,.8),RED*.8,WOOD,.02)
+    for x in (-.9,.9):
+        m.block((x,.6,.1),(.13,.42,.6),DARK,WOOD)
+    m.cloth(lambda u,v:(-.98+1.96*u,.9-.46*v-.05*abs(sin(u*pi*4))*v,.51+.03*sin(u*22)*v),28,8,lambda u,v: PLUM if v > .84 else SAFFRON,lambda u,v:.4*v,out=(0,0,1))
+    drape = lambda u,v:(-.98+1.96*u,.9-.46*v-.05*abs(sin(u*pi*4))*v,.51+.03*sin(u*22)*v)
+    m.crest(drape,lambda u,v:.4*v,(.5,.42),[(0,.07),(.1,.13)],PLUM,20)
+    # Incense bowl, candles, scrolls.
+    m.lathe([(0,.9),(.1,.9),(.08,.95),(.19,1.05),(.2,1.14),(.165,1.14),(.15,1.08),(0,1.08)],IRON*1.3,GOLD,(0,0,.1),14)
+    for x in (-.05,0,.05):
+        m.tube([(x,1.08,.1),(x*1.5,1.4,.1)],.008,RED,WOOD,4)
+        m.ball((x*1.5,1.41,.1),.014,rgb('ff7a30'),PLASTER,6,4,glow=1.)
+    for x in (-.72,-.5,.5,.72):
+        h = .2 if abs(x) < .6 else .29
+        m.lathe([(.04,.89),(.045,.89+h),(0,.9+h)],CREAM,PLASTER,(x,0,.12),8)
+        m.lathe([(0,.9+h),(.02,.93+h),(0,1.0+h)],rgb('ffb040'),PLASTER,(x,0,.12),6,glow=1.,ao=1.)
+    for x,z,yaw in ((-.28,.3,12),(.3,.28,-20)):
+        m.tube([(x-.13,.915,z),(x+.13,.915,z+yaw*.003)],.03,rgb('f4e2b4'),CLOTH,7)
+    # Sun disc between two carved posts.
+    for s in (-1,1):
+        column(m,s*1.25,-.55,.4,2.75,.09,PLUM,.14)
+        m.lathe([(.05,2.75),(.12,2.82),(.09,2.92),(.02,3.0),(0,3.14)],GILT,GOLD,(s*1.25,0,-.55),9)
+    m.tube([(-1.25,2.5,-.55),(1.25,2.5,-.55)],.06,PLUM,WOOD,8)
+    c = v3(0,1.95,-.5)
+    disc = lambda r,z:[tuple(c+v3(r*sin(tau*k/28),r*cos(tau*k/28),z)) for k in range(28)]
+    m.grid([disc(.62,0),disc(.62,.05),disc(.5,.07),disc(.0,.08)],SAFFRON,GOLD,out=(0,0,1),closed=True,glow=.18)
+    m.grid([disc(.62,0),disc(0,-.03)],DARK,WOOD,out=(0,0,-1),closed=True)
+    m.tube([tuple(c+v3(.62*sin(tau*k/28),.62*cos(tau*k/28),.03)) for k in range(29)],.05,GILT,GOLD,7,caps=False)
+    for k in range(12):
+        a = tau*k/12; o = v3(sin(a),cos(a),0); q = v3(cos(a),-sin(a),0)
+        m.tube([c+o*.66+v3(0,0,.03),c+o*(.8 if k%2 else .92)+v3(0,0,.03)],[.055,.004],GILT,GOLD,5)
+    # Eight trigram strokes round a red heart.
+    m.ball(c+v3(0,0,.08),(.15,.15,.05),RED,PLASTER,14,7)
+    for k in range(8):
+        a = tau*k/8
+        for j,r in enumerate((.27,.345,.42)):
+            at = c+v3(r*sin(a),r*cos(a),.085-.02*(r/.5))
+            m.block(at,(.15,.036,.02),PLUM,PLASTER,0,(0,0,-np.degrees(a)))
+    for s in (-1,1):
+        m.cloth(lambda u,v:(s*1.0-.13+.26*u,2.44-1.25*v,-.5+.02*sin(u*6)),5,16,lambda u,v: PLUM if u < .15 or u > .85 else SAFFRON,lambda u,v:.6*v,out=(0,0,1))
+    return m
+
+
+def brazier():
+    """Iron fire basket on three legs. The flame itself is drawn by the game."""
+    m = Model('Brazier')
+    for k in range(3):
+        a = tau*k/3+.3
+        m.tube([(.36*sin(a),0,.36*cos(a)),(.1*sin(a),.5,.1*cos(a)),(.28*sin(a),.86,.28*cos(a))],[.028,.024,.026],IRON,GOLD,6)
+    m.lathe([(0,.56),(.14,.57),(.26,.68),(.31,.84),(.33,.85),(.33,.88),(.29,.88),(.25,.72),(0,.66)],IRON,GOLD,n=14)
+    for i in range(6):
+        a = i*1.1
+        m.tube([(.2*sin(a),.74,.2*cos(a)),(-.12*sin(a),.93,-.12*cos(a))],[.045,.035],SOOT,BARK,6)
+    m.ball((0,.83,0),(.2,.1,.2),rgb('ff6a20'),PLASTER,10,6,glow=1.,ao=1.)
+    return m
+
+
+def drum():
+    """War drum on a cross stand, skin towards +Z."""
+    m = Model('Drum')
+    m.lathe([(.36,-.3),(.44,-.15),(.46,0),(.44,.15),(.36,.3)],RED,WOOD,(0,.78,0),20,(0,90,0))
+    for s in (-1,1):
+        m.lathe([(0,.315),(.34,.305),(.375,.28),(.385,.25)][::-1],CREAM,CLOTH,(0,.78,0),20,(0,90*s,0))
+        for k in range(14):
+            a = tau*k/14
+            m.ball((.395*sin(a),.78+.395*cos(a),s*.262),.022,GILT,GOLD,6,4)
+        m.tube([(-.42*s,0,.3),(.2*s,.62,.12)],.045,DARK,WOOD,6); m.tube([(-.42*s,0,-.3),(.2*s,.62,-.12)],.045,DARK,WOOD,6)
+    m.lathe([(.12,.299),(.15,.309),(.12,.312)],PLUM,CLOTH,(0,.78,0),18,(0,90,0))
+    return m
+
+
 def build():
     return [house('House'),house('TeaHouse',True),pagoda('Watchtower',3),pagoda('Pagoda',5),gate(),rampart(),
             stall('StallBuns',RED,0),stall('StallFruit',JADE,1),stall('StallRemedies',rgb('d9702c'),2),
             well(),bucket(),lantern(),banner('BannerTeal',rgb('15695c')),banner('BannerBlue',rgb('2c4a9a')),pennant(),noren(),rope(),
-            *fence(),tree(),peach(),willow(),far_tree(),shrub(),tuft(),flower(),reed(),*slabs(),*rocks(),cart(),*props()]
+            *fence(),tree(),peach(),willow(),far_tree(),shrub(),tuft(),flower(),reed(),*slabs(),*rocks(),cart(),*props(),
+            # New pieces go last: the shared random stream keeps the ones above unchanged.
+            palisade(),camp_gate(),barricade(),tent(),altar(),brazier(),drum(),banner('BannerYellow',SAFFRON,PLUM,PLUM)]
 
 
 if __name__ == '__main__':

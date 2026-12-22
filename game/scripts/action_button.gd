@@ -1,7 +1,8 @@
 extends Button
 
-# Combat is a dark round medal, an emotion is a cream face card.
-const INK := Color("132f34f0")
+# Combat is a dark round medal under a thumb and a square slot beside a keyboard. An emotion is a cream face card.
+const INK := Color("2a3120ea")
+const EDGE := Color("a3ad7c")
 const CREAM := Color("fff1cf")
 const BROWN := Color("56342c")
 
@@ -10,6 +11,15 @@ var caption := ""
 var key := ""
 var tint := Color.WHITE
 var emotion := false
+var slot := false
+# A menu icon stands free, without a frame.
+var plain := false
+# Not enough energy yet.
+var dim := false:
+	set(value):
+		if dim != value:
+			dim = value
+			self_modulate = Color(0.6, 0.62, 0.66, 0.75) if dim else Color.WHITE
 var lit := false:
 	set(value):
 		if lit != value:
@@ -29,7 +39,7 @@ func setup(clip: StringName, title: String, shortcut: String, color: Color, face
 		add_theme_stylebox_override(state, StyleBoxEmpty.new())
 
 func _has_point(point: Vector2) -> bool:
-	if emotion:
+	if emotion or slot or plain:
 		return Rect2(Vector2.ZERO, size).has_point(point)
 	return point.distance_to(size / 2) <= size.x / 2
 
@@ -45,20 +55,34 @@ func _draw() -> void:
 		card.set_border_width_all(3 if lit else 2)
 		card.border_color = tint
 		draw_style_box(card, Rect2(Vector2.ZERO, size))
+	elif plain:
+		if hot:
+			draw_circle(middle - Vector2(0, r * 0.15), r * 0.9, Color("ffe9a055"), true, -1, true)
+	elif slot:
+		var frame := StyleBoxFlat.new()
+		frame.bg_color = tint.darkened(0.45) if hot else INK
+		frame.set_corner_radius_all(9)
+		frame.set_border_width_all(2)
+		frame.border_color = Color.WHITE if lit else EDGE
+		draw_style_box(frame, Rect2(Vector2.ZERO, size))
 	else:
 		draw_circle(middle, r, tint.darkened(0.45) if hot else INK, true, -1, true)
 		draw_circle(middle, r - 2, Color.WHITE if lit else tint, false, 3, true)
-	var text := clampi(int(r * 0.38), 12, 18)
+	var text := 14 if plain else clampi(int(r * 0.38), 12, 18)
 	var icon := middle - Vector2(0, r * 0.2) if caption else middle
-	if emotion:
+	if plain:
+		_page(icon, r * 0.62)
+	elif emotion:
 		_face(icon, r * (0.5 if caption else 0.68))
 	else:
 		_weapon(icon, r * 0.52)
 	if caption:
-		var line := Vector2(0, middle.y + r * (0.8 if emotion else 0.68))
+		# A menu caption may reach a little past its icon.
+		var over := 5.0 if plain else 0.0
+		var line := Vector2(-over, middle.y + r * (0.8 if emotion else 0.85 if plain else 0.68))
 		if not emotion:
-			draw_string_outline(font, line, caption, HORIZONTAL_ALIGNMENT_CENTER, size.x, text, 5, INK)
-		draw_string(font, line, caption, HORIZONTAL_ALIGNMENT_CENTER, size.x, text, BROWN if emotion else CREAM)
+			draw_string_outline(font, line, caption, HORIZONTAL_ALIGNMENT_CENTER, size.x + over * 2, text, 5, Color(INK, 1))
+		draw_string(font, line, caption, HORIZONTAL_ALIGNMENT_CENTER, size.x + over * 2, text, BROWN if emotion else CREAM)
 	if key:
 		var wide := font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 10
 		var cap := StyleBoxFlat.new()
@@ -66,7 +90,7 @@ func _draw() -> void:
 		cap.set_corner_radius_all(5)
 		cap.set_border_width_all(1)
 		cap.border_color = BROWN
-		var at := Vector2(-wide / 2 + r * 0.2, -3)
+		var at := Vector2(-3, -5) if slot else Vector2(-wide / 2 + r * 0.2, -3)
 		draw_style_box(cap, Rect2(at, Vector2(wide, 18)))
 		draw_string(font, at + Vector2(0, 13), key, HORIZONTAL_ALIGNMENT_CENTER, wide, 12, BROWN)
 
@@ -100,12 +124,46 @@ func _weapon(at: Vector2, r: float) -> void:
 		&"Dodge":
 			for x: float in [-0.75, -0.1, 0.55]:
 				_line(at, r, [Vector2(x - 0.25, -0.62), Vector2(x + 0.32, 0), Vector2(x - 0.25, 0.62)], pale if x > 0 else tint, thick * 1.2)
+		&"Potion":
+			_shape(at, r, [Vector2(-0.3, -0.42), Vector2(0.3, -0.42), Vector2(0.72, 0.2), Vector2(0.62, 0.72), Vector2(0.3, 0.95), Vector2(-0.3, 0.95), Vector2(-0.62, 0.72), Vector2(-0.72, 0.2)], pale)
+			_shape(at, r, [Vector2(-0.6, 0.25), Vector2(0.6, 0.25), Vector2(0.52, 0.65), Vector2(0.26, 0.82), Vector2(-0.26, 0.82), Vector2(-0.52, 0.65)], tint)
+			_shape(at, r, [Vector2(-0.24, -0.95), Vector2(0.24, -0.95), Vector2(0.24, -0.42), Vector2(-0.24, -0.42)], Color("d5a049"))
 		&"Movie":
 			var star: Array[Vector2] = []
 			for i in 16:
 				star.append(Vector2.UP.rotated(i * PI / 8) * (1.05 if i % 2 == 0 else 0.58))
 			_shape(at, r, star, tint)
 			draw_circle(at, r * 0.36, pale, true, -1, true)
+
+func _page(at: Vector2, r: float) -> void:
+	var line := maxf(1.5, r * 0.1)
+	match id:
+		&"สถานะ":
+			draw_circle(at + Vector2(0, 0.12) * r, r * 0.8, Color("20282e"), true, -1, true)
+			draw_circle(at + Vector2(0, 0.08) * r, r * 0.68, Color("f3b98d"), true, -1, true)
+			_shape(at, r, [Vector2(-0.86, -0.12), Vector2(-0.7, -0.75), Vector2(-0.2, -1.05), Vector2(0.4, -1.0), Vector2(0.78, -0.65), Vector2(0.86, -0.12), Vector2(0, -0.32)], Color("3f9f63"))
+			_line(at, r, [Vector2(-0.84, -0.14), Vector2(0, -0.34), Vector2(0.84, -0.14)], Color("f2c14e"), line * 2)
+			_shape(at, r, [Vector2(-0.6, 0.38), Vector2(0, 0.26), Vector2(0.6, 0.38), Vector2(0.3, 0.98), Vector2(0, 1.12), Vector2(-0.3, 0.98)], Color("20282e"))
+			for x: float in [-0.28, 0.28]:
+				draw_circle(at + Vector2(x, 0.06) * r, r * 0.1, Color("20282e"), true, -1, true)
+		&"แผนที่":
+			_shape(at, r, [Vector2(-0.95, -0.6), Vector2(-0.32, -0.85), Vector2(0.32, -0.6), Vector2(0.95, -0.85), Vector2(0.95, 0.6), Vector2(0.32, 0.85), Vector2(-0.32, 0.6), Vector2(-0.95, 0.85)], Color("f4dfae"))
+			_shape(at, r, [Vector2(-0.32, -0.85), Vector2(0.32, -0.6), Vector2(0.32, 0.85), Vector2(-0.32, 0.6)], Color("d9bd82"))
+			_line(at, r, [Vector2(-0.7, 0.4), Vector2(-0.3, 0.05), Vector2(0.1, 0.25), Vector2(0.55, -0.3)], Color("4f8d54"), line * 1.6)
+			for tilt: float in [-1.0, 1.0]:
+				_line(at, r, [Vector2(0.37, -0.52 * tilt - 0.3), Vector2(0.73, 0.52 * tilt * 0.4 - 0.3)], Color("d8402f"), line * 1.7)
+		&"ฝึกง้าว":
+			for side: float in [-1.0, 1.0]:
+				_line(at, r, [Vector2(-0.8 * side, 0.9), Vector2(0.35 * side, -0.3)], Color("9a5a2c"), line * 2)
+				_shape(at, r, [Vector2(0.22 * side, -0.24), Vector2(0.46 * side, -0.08), Vector2(0.9 * side, -0.5), Vector2(0.95 * side, -1.0), Vector2(0.5 * side, -0.72)], Color("e3edf1"))
+				_line(at, r, [Vector2(0.14 * side, -0.34), Vector2(0.5 * side, 0.02)], Color("f2c14e"), line * 1.8)
+		&"ตั้งค่า":
+			for i in 8:
+				var way := Vector2.UP.rotated(i * PI / 4)
+				draw_line(at, at + way * r, Color("8f9ca6"), r * 0.36)
+			draw_circle(at, r * 0.74, Color("aebac2"), true, -1, true)
+			draw_circle(at, r * 0.56, Color("d9e1e6"), true, -1, true)
+			draw_circle(at, r * 0.28, Color("3b444a"), true, -1, true)
 
 func _face(at: Vector2, r: float) -> void:
 	var pen := maxf(1.6, r * 0.12)

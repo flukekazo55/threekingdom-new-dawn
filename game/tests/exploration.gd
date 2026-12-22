@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Main = preload("res://scripts/main.gd")
+const Save = preload("res://scripts/save.gd")
 const World = preload("res://scripts/world.gd")
 const SCENE := preload("res://scenes/Main.tscn")
 
@@ -9,6 +10,10 @@ var failures := 0
 var count := 0
 
 func _initialize() -> void:
+	# Never the player's own save.
+	Save.path = "user://test_exploration.json"
+	for end: String in ["", ".bak", ".new", ".broken"]:
+		DirAccess.remove_absolute(Save.path + end)
 	_run.call_deferred()
 
 func _check(ok: bool, description: String) -> void:
@@ -48,12 +53,12 @@ func _check_scenery() -> void:
 	var level := true
 	for x in range(-13, 14):
 		for z in range(-9, 10):
-			if game.world.field or Vector2((x - 7.4) / 4.25, (z - 1.0) / 3.4).length() > 1.0:
+			if game.world.area != World.VILLAGE or Vector2((x - 7.4) / 4.25, (z - 1.0) / 3.4).length() > 1.0:
 				level = level and is_zero_approx(game.world.height(x, z))
 	_check(level, "Walkable ground is level")
 	_check(game.world.height(3.2, 1.0) < 0.01 and game.world.height(3.3, -1.8) < 0.01, "The mound starts behind its fence")
 	var pieces := game.world.art.meshes
-	for piece: String in ["Lantern", "BannerTeal", "BannerBlue", "Noren", "StallBuns", "Camphor", "Willow", "Reed", "Grass"]:
+	for piece: String in ["Lantern", "BannerTeal", "BannerBlue", "Noren", "StallBuns", "Camphor", "Willow", "Reed", "Grass", "BannerYellow", "CampGate"]:
 		var arrays: Array = pieces[piece].surface_get_arrays(0)
 		var free := 0.0
 		for wind: Vector2 in arrays[Mesh.ARRAY_TEX_UV2]:
@@ -97,12 +102,12 @@ func _run() -> void:
 	await _walk("move_down", 6)
 	_check(player.position.distance_to(before) < 0.005, "Pause walking while reading")
 	_key(KEY_ESCAPE)
-	_check(game.page == -1 and not game.accepted, "Cancel dialogue")
+	_check(game.page == -1 and game.story == Main.TALK, "Cancel dialogue")
 	_key(KEY_E)
 	_key(KEY_E)
-	_check(game.page == 1 and not game.accepted, "Second line")
+	_check(game.page == 1 and game.story == Main.TALK, "Second line")
 	_key(KEY_E)
-	_check(game.page == -1 and game.accepted, "Accept request")
+	_check(game.page == -1 and game.story == Main.CART, "Accept request")
 	var pad := hud.pad_center + Vector2.UP * 61
 	_finger(1, pad, true)
 	_check(game.move_finger == 1 and hud.stick.y == -1, "Stick held")
@@ -123,19 +128,18 @@ func _run() -> void:
 	for i in 3:
 		player.position = Vector3(0, 0.01, -8.2)
 		await _walk("move_up", 10)
-		_check(game.world.field and player.position.z < 7.2 and player.position.z > 6, "Leave village")
+		_check(game.world.area == World.FIELD and player.position.z < 7.2 and player.position.z > 6, "Leave village")
 		await _frames(8)
-		_check(game.world.field, "No automatic re-entry")
+		_check(game.world.area == World.FIELD, "No automatic re-entry")
 		if i == 0:
 			_check_scenery()
 			await _walk("move_up", 94)
-			_check(game.saw_cart and hud.objective.contains("ประตูใต้"), "Find the supply cart")
+			_check(game.story == Main.BANDITS and hud.objective.contains("โจร"), "Find the supply cart")
 			await _walk("move_down", 94)
 		await _walk("move_down", 34)
-		_check(not game.world.field and player.position.z > -7.2, "Return to village")
+		_check(not game.world.area == World.FIELD and player.position.z > -7.2, "Return to village")
 		_check(game.world.get_child_count() == population and game.player == player and game.hud == hud, "Reuse player and HUD")
-	_check(game.accepted, "Keep objective across trips")
-	_check(game.saw_cart and hud.objective.contains("พบเกวียน"), "Keep discovery across trips")
+	_check(game.story == Main.BANDITS and hud.objective.contains("โจร"), "Keep discovery across trips")
 	player.position = Vector3(-6.3, 0.01, 0.66)
 	await _walk("move_up", 25)
 	_check(player.position.z > -0.11, "Tea house collision")
@@ -154,5 +158,7 @@ func _run() -> void:
 	game.open_menu("")
 	print("P1: %d checks, %d failures" % [count, failures])
 	game.queue_free()
+	await process_frame
+	OS.delay_msec(120)
 	await process_frame
 	quit(1 if failures else 0)

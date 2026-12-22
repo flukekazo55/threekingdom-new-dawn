@@ -4,6 +4,8 @@ const Model = preload("res://assets/spirits/jade_dragon.glb")
 const GOLD := Color("ffc65c")
 const MINT := Color("65ffe1")
 const LEGS := {"leg_FL": 0.0, "leg_BR": 0.6, "leg_FR": PI, "leg_BL": PI + 0.6}
+# Kept between films. A freed material takes its shader along, and the next film would freeze to compile it.
+static var paints: Array[Material] = []
 var skeleton: Skeleton3D
 # Distance of every bone behind the nose in the straight rest pose.
 var offsets := PackedFloat32Array()
@@ -29,6 +31,8 @@ func _batch(batch: MultiMesh, count: int, luminous: bool) -> void:
 		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	view.material_override = paint
 	add_child(view)
+	if paints.is_empty():
+		paints.append(paint)
 
 func _ready() -> void:
 	var model := Model.instantiate()
@@ -60,6 +64,8 @@ func _ready() -> void:
 	rim.albedo_color = MINT
 	ring.material_override = rim
 	add_child(ring)
+	if paints.size() == 1:
+		paints.append_array([skin, rim])
 
 
 func _path(t: float) -> Vector3:

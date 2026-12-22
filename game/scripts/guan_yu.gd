@@ -1,5 +1,8 @@
 extends Node3D
 
+signal began(clip: StringName)
+signal stepped
+
 # One-shot actions always give control back to locomotion. The trail only reads the pose.
 const LOOPS := [&"Idle", &"Stroll", &"Walk", &"Run", &"Ready"]
 const EMOTIONS := [&"Salute", &"Victory", &"Hit", &"Defeat"]
@@ -13,6 +16,8 @@ const SWINGS := {
 	&"Cleave": Vector2(0.36, 0.62),
 	&"Skill": Vector2(0.39, 0.78),
 }
+# A forced recoil locks out new moves this long.
+const STAGGER := 0.3
 const TRAIL_LIFETIME := 0.145
 const CLOAK_SHADER := preload("res://shaders/cloak.gdshader")
 # Rest positions of the cloak hem: right corner, middle, left corner.
@@ -24,13 +29,19 @@ const CLOTH_DRAG := 4.6
 @onready var skeleton: Skeleton3D = $Model/General/Skeleton3D
 @onready var edge := skeleton.find_bone("edge")
 @onready var heel := skeleton.find_bone("heel")
+@onready var pole := skeleton.find_bone("pole")
 @onready var cape := skeleton.find_bone("cape")
 @onready var cloak: MeshInstance3D = skeleton.get_node("Cloak")
 
 var action: StringName = &""
 var queued := 0
+# Skill asked for during a cut, released at the next handoff.
+var chained := false
 var gait_phase := 0.0
 var ready_time := 0.0
+var stagger := 0.0
+var hold := 0.0
+var down := false
 var trail := ImmediateMesh.new()
 var trail_paint := StandardMaterial3D.new()
 var samples: Array[Vector3] = []
@@ -67,14 +78,56 @@ func _ready() -> void:
 func reset_pose() -> void:
 	gait_phase = 0.0
 	queued = 0
+	chained = false
 	ready_time = 0
+	stagger = 0
+	hold = 0
+	down = false
 	action = &""
 	ages.clear()
 	samples.clear()
 	trail.clear_surfaces()
 	animator.play(&"Idle", 0.1)
 
+# Recoil from a blow, whatever the hero was doing.
+func flinch() -> void:
+	_force(&"Hit")
+	stagger = STAGGER
+
+# The caller must revive the hero with reset_pose before the clip stands up again.
+func collapse() -> void:
+	_force(&"Defeat")
+	down = true
+
+func _force(clip: StringName) -> void:
+	queued = 0
+	chained = false
+	action = clip
+	animator.play(clip, 0.06)
+	animator.seek(0.0, true)
+
+# Pole and blade tip on the ground plane while the edge is cutting, otherwise empty.
+func blade() -> Array[Vector3]:
+	if not SWINGS.has(action) or not animator.is_playing():
+		return []
+	var window: Vector2 = SWINGS[action]
+	var t := animator.current_animation_position / animator.current_animation_length
+	if t < window.x or t > window.y:
+		return []
+	return [skeleton.global_transform * skeleton.get_bone_global_pose(pole).origin,
+			skeleton.global_transform * skeleton.get_bone_global_pose(edge).origin]
+
+func winding_up() -> bool:
+	return SWINGS.has(action) and animator.current_animation_position < SWINGS[action].x * animator.current_animation_length
+
 func perform(clip: StringName) -> void:
+	if down or stagger > 0:
+		return
+	# A dodge gets out of any swing or guard.
+	if clip == &"Dodge" and (SWINGS.has(action) or action == &"Guard"):
+		action = &""
+		queued = 0
+		chained = false
 	# Fighting always wins over an emotion.
 	if action in EMOTIONS and clip not in EMOTIONS and clip not in LOOPS:
 		action = &""
@@ -84,6 +137,10 @@ func perform(clip: StringName) -> void:
 		return
 	if clip == &"Attack" and action in COMBO:
 		queued = mini(queued + 1, COMBO.size() - 1 - COMBO.find(action))
+		return
+	if clip == &"Skill" and action in COMBO:
+		queued = 0
+		chained = true
 		return
 	if action != &"" or not animator.has_animation(clip):
 		return
@@ -95,6 +152,7 @@ func perform(clip: StringName) -> void:
 	action = clip
 	animator.play(clip, 0.085)
 	animator.advance(0.0)
+	began.emit(clip)
 
 func dodge_velocity() -> Vector3:
 	if action != &"Dodge":
@@ -103,7 +161,11 @@ func dodge_velocity() -> Vector3:
 	return basis.z * 3.8 * sin(PI * progress)
 
 func animate(delta: float, distance: float, running: bool, guarding: bool) -> void:
-	_pose(delta, distance, running, guarding)
+	stagger = maxf(0.0, stagger - delta)
+	# The blade bites for a few frames on contact.
+	hold = maxf(0.0, hold - delta)
+	if hold == 0.0:
+		_pose(delta, distance, running, guarding)
 	_blow_cloak(minf(delta, 1.0 / 30.0))
 
 # Three damped weights trail behind the hem in world space, so running, turning
@@ -142,6 +204,8 @@ func _blow_cloak(delta: float) -> void:
 
 func _pose(delta: float, distance: float, running: bool, guarding: bool) -> void:
 	ready_time = maxf(0.0, ready_time - delta)
+	if action == &"" and guarding:
+		perform(&"Guard")
 	if action == &"":
 		var clip: StringName = &"Ready" if ready_time > 0 else &"Idle"
 		if distance > 0.0005:
@@ -152,7 +216,12 @@ func _pose(delta: float, distance: float, running: bool, guarding: bool) -> void
 			if animator.current_animation != clip:
 				animator.play(clip, 0.09)
 				animator.seek(gait_phase * animator.current_animation_length, true)
-			gait_phase = fposmod(gait_phase + distance / cycle, 1.0)
+			# Heels land at 0.39 and 0.89 of the walk cycle.
+			var before := floori(gait_phase * 2.0 + 0.22)
+			var after := gait_phase + distance / cycle
+			if floori(after * 2.0 + 0.22) > before:
+				stepped.emit()
+			gait_phase = fposmod(after, 1.0)
 			animator.advance(distance / cycle * animator.current_animation_length)
 			_draw_trail(delta)
 			return
@@ -164,12 +233,18 @@ func _pose(delta: float, distance: float, running: bool, guarding: bool) -> void
 		return
 	animator.advance(delta)
 	_draw_trail(delta)
+	if chained and animator.current_animation_position >= HANDOFF.get(action, animator.current_animation_length - 0.2):
+		chained = false
+		action = &""
+		perform(&"Skill")
+		return
 	if queued > 0 and animator.current_animation_position >= HANDOFF[action]:
 		queued -= 1
 		var late := animator.current_animation_position - float(HANDOFF[action])
 		action = COMBO[COMBO.find(action) + 1]
 		animator.play(action, 0.09 if late > 0.04 else 0.025)
 		animator.advance(0.0)
+		began.emit(action)
 		return
 	if action == &"" or animator.is_playing():
 		return

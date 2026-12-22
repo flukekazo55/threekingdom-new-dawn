@@ -4,17 +4,35 @@ const ULTIMATE := preload("res://scenes/Ultimate.tscn")
 const World = preload("res://scripts/world.gd")
 const GuanYu = preload("res://scripts/guan_yu.gd")
 const Interface = preload("res://scripts/hud.gd")
+const Battle = preload("res://scripts/battle.gd")
+const Save = preload("res://scripts/save.gd")
 const SPEED := 4.0
 const RUN_SPEED := 6.0
 const MOVES := {
 	"combo": &"Combo", "swing": &"Attack", "skill": &"Skill", "guard": &"Guard",
 	"dodge": &"Dodge", "salute": &"Salute", "victory": &"Victory",
-	"cheer_ready": &"Ready", "act_hurt": &"Hit", "act_tired": &"Defeat",
+	"potion": &"Potion", "cheer_ready": &"Ready", "act_hurt": &"Hit", "act_tired": &"Defeat",
 }
-const LINES := [
-	"เสบียงยังมาไม่ถึงหมู่บ้านเลย",
-	"ช่วยไปดูรอยล้อเกวียนที่ทุ่งต้นอ้อทางเหนือทีนะ"
-]
+# The story so far. Every stage is saved the moment it begins.
+enum {TALK, CART, BANDITS, HUNT, REPORT, DONE}
+const LINES := {
+	TALK: ["เสบียงยังมาไม่ถึงหมู่บ้านเลย", "ช่วยไปดูรอยล้อเกวียนที่ทุ่งต้นอ้อทางเหนือทีนะ"],
+	CART: ["เกวียนน่าจะผ่านทุ่งต้นอ้อ  ออกประตูเหนือไปได้เลย"],
+	BANDITS: ["โจรโพกผ้าเหลืองปล้นเสบียงรึ  ฝากท่านจัดการด้วย"],
+	HUNT: ["รอยเท้าโจรขึ้นเหนือไปถึงค่ายของเตียวก๊ก", "เห็นวงแสงบนพื้นเมื่อไรให้รีบออก  ฟ้าจะผ่าตรงนั้น"],
+	REPORT: ["เตียวก๊กพ่ายแล้วจริงหรือ!", "เสบียงกลับมาครบ  เด็กๆ ได้กินอิ่มกันแล้ว", "รับสินน้ำใจจากชาวเมืองชิงหลิวไว้เถิด  ท่านกวนอู"],
+	DONE: ["เมืองชิงหลิวสงบสุขเพราะท่าน  แวะมาได้เสมอนะ"],
+}
+const THREAT := ["ฟ้าครามสิ้นแล้ว  ฟ้าเหลืองจักรุ่งเรือง!"]
+const THREAT_TIME := 3.6
+const REWARD := [100, 100]
+# Sun angle, colour and strength, then the air of each area.
+const DAY := {"sun": Vector3(-38, 58, 0), "light": Color(1, 0.9, 0.72), "power": 1.25, "top": Color(0.36, 0.56, 0.86), "low": Color(0.95, 0.91, 0.84),
+	"ground": Color(0.78, 0.74, 0.62), "ambient": 0.74, "fog": Color(0.72, 0.86, 0.93), "haze": 0.0035}
+const DUSK := {"sun": Vector3(-23, 64, 0), "light": Color(1, 0.74, 0.52), "power": 1.2, "top": Color(0.42, 0.36, 0.62), "low": Color(0.98, 0.76, 0.66),
+	"ground": Color(0.56, 0.44, 0.46), "ambient": 0.8, "fog": Color(0.86, 0.5, 0.4), "haze": 0.011}
+const DUSK_SKY := {"zenith": Color("4a4f8c"), "horizon": Color("ffb27a"), "peaks": Color("7a4a62"), "cloud_lit": Color("ffcf9a"),
+	"cloud_shade": Color("a8637a"), "sun_glow": Color("ffa04a")}
 
 @onready var world: World = $World
 @onready var player: CharacterBody3D = $Player
@@ -24,16 +42,33 @@ const LINES := [
 @onready var arm: SpringArm3D = $CameraRig/Pitch/SpringArm3D
 @onready var camera: Camera3D = $CameraRig/Pitch/SpringArm3D/Camera3D
 @onready var hud: Interface = $Overlay/HUD
+@onready var battle: Battle = $Battle
 
 var film: Node3D
 var page := -1
-var accepted := false
-var saw_cart := false
+var speaker := ""
+var script_lines: Array = []
+var story := TALK
+var save := Save.new()
+var loading := true
+# The boss's entrance is watched through a second camera.
+var stage := Camera3D.new()
+var threat := 0.0
+var warned := false
+var closeness := 0.0
+var steady := false
 var last_line := ""
 var move_finger := -1
 var camera_finger := -1
 var guard_finger := -1
 var rotating := false
+var zoom := 3.8
+# 0 is the full picture. Every step up is lighter to draw.
+var quality := 0
+var window := Vector2.ZERO
+var trial := 0.0
+var slow := 0
+var settled := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -43,55 +78,395 @@ func _ready() -> void:
 	hud.menu_requested.connect(open_menu)
 	hud.motion_requested.connect(_practice)
 	hud.camera_reset.connect(reset_camera)
-	hud.shadows_changed.connect(func(enabled: bool) -> void: $Sun.shadow_enabled = enabled)
-	world.load_area(false)
+	hud.setting_changed.connect(_on_setting)
+	hud.restart_requested.connect(restart)
+	hud.purchase_requested.connect(_buy)
+	add_child(stage)
+	stage.fov = 40
+	battle.setup(world, player, visual)
+	battle.met.connect(_on_met)
+	battle.told.connect(hud.tell)
+	battle.changed.connect(func() -> void: hud.show_stats(battle))
+	battle.won.connect(_on_won)
+	var data := save.read()
+	if DisplayServer.get_name() != "headless":
+		var settings: Variant = data.get("settings")
+		$Sun.shadow_enabled = not (settings is Dictionary and settings.get("shadows") is bool and not settings.shadows)
+		await _rehearse()
+	_load(data)
+	_travel(World.VILLAGE)
 	player.position = Vector3(0, 0, 5.5)
 	_follow()
 	_journal()
 
+# --- smooth play --------------------------------------------------------------------
+
+# Browsers compile a shader the first time it is drawn and freeze meanwhile. Draw everything once behind a cover.
+func _rehearse() -> void:
+	var cover := CanvasLayer.new()
+	cover.layer = 50
+	var sheet := ColorRect.new()
+	sheet.color = Color("17363a")
+	sheet.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var words := Label.new()
+	words.text = "กำลังเตรียมฉาก"
+	var steps := 0
+	words.add_theme_font_override("font", hud.THAI)
+	words.add_theme_font_size_override("font_size", 24)
+	words.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	add_child(cover)
+	cover.add_child(sheet)
+	sheet.add_child(words)
+	AudioServer.set_bus_mute(0, true)
+	get_tree().paused = true
+	set_process_input(false)
+	set_process_unhandled_input(false)
+	set_physics_process(false)
+	set_process(false)
+	await _frames(2)
+	player.position = Vector3(0, 0, 3.4)
+	for stop: Array in [[World.VILLAGE, ""], [World.CAMP, "boss"], [World.FIELD, "bandits"]]:
+		steps += 1
+		words.text = "กำลังเตรียมฉาก  %d / 3\nครั้งแรกใช้เวลานานกว่าปกติเล็กน้อย" % steps
+		await _frames(2)
+		world.load_area(stop[0])
+		_mood(DUSK if stop[0] == World.CAMP else DAY)
+		battle.enter_area(stop[1])
+		_follow()
+		# Firelight needs its own shaders, so the camp is drawn once more beside a flame.
+		for lit: bool in [false, true] if stop[0] == World.CAMP else [false]:
+			if lit:
+				var lamp := OmniLight3D.new()
+				lamp.omni_range = 14
+				lamp.position = Vector3(0, 1.5, 2)
+				world.add_child(lamp)
+			battle.rehearse(Vector3(0, 0.6, 0.6))
+			visual.perform(&"Attack")
+			for i in 14:
+				visual.animate(0.03, 0.0, false, false)
+				if i % 5 == 4:
+					await _frames(1)
+			await _frames(1)
+		_open_film(stop[0], stop[0] != World.VILLAGE)
+		for moment: float in [5.6, 7.4, 8.2]:
+			film.elapsed = moment
+			await _frames(2)
+		_close_film()
+	visual.reset_pose()
+	camera.make_current()
+	battle.shake = 0
+	AudioServer.set_bus_mute(0, false)
+	set_process_input(true)
+	set_process_unhandled_input(true)
+	set_physics_process(true)
+	set_process(true)
+	get_tree().paused = false
+	cover.queue_free()
+
+func _frames(count: int) -> void:
+	for i in count:
+		await get_tree().process_frame
+
+# Watches the pace in two-second windows and trades sharpness for smoothness on slower machines.
+func _process(delta: float) -> void:
+	if get_tree().paused or film or settled or delta > 0.25:
+		window = Vector2.ZERO
+		return
+	window += Vector2(delta, 1)
+	if window.x < 2.0:
+		return
+	var pace := window.x / window.y
+	window = Vector2.ZERO
+	slow = slow + 1 if pace > 1.0 / 45.0 else 0
+	if slow < 2:
+		return
+	slow = 0
+	if quality == 0:
+		trial = pace
+	if quality < 2:
+		_set_quality(quality + 1)
+		return
+	settled = true
+	# Held at 30 a second whatever is drawn: the browser is saving power, so give most of the picture back.
+	if absf(pace - 1.0 / 30.0) < 0.0015 and absf(trial - pace) < 0.0015:
+		_set_quality(1)
+
+func _set_quality(step: int) -> void:
+	quality = step
+	var view := get_viewport()
+	view.msaa_3d = Viewport.MSAA_2X if step == 0 else Viewport.MSAA_DISABLED
+	view.scaling_3d_scale = [1.0, 0.8, 0.6][step]
+	RenderingServer.directional_shadow_atlas_set_size(2048 if step == 0 else 1024, true)
+	$Daylight.environment.glow_enabled = step < 2
+	# Shorter, not off: a sun without shadows needs new shaders and would freeze the game.
+	$Sun.directional_shadow_max_distance = 32.0 if step < 2 else 10.0
+
+# --- progress ---------------------------------------------------------------------
+
+func _load(data: Dictionary) -> void:
+	battle.level = Save.whole(data, "level", 1, Battle.MAX_LEVEL)
+	battle.exp_points = Save.whole(data, "exp", 0, Save.MAX_NUMBER)
+	if battle.level < Battle.MAX_LEVEL:
+		battle.exp_points = mini(battle.exp_points, 30 * battle.level - 1)
+	battle.coins = Save.whole(data, "coins", 0, Save.MAX_NUMBER)
+	for kind: String in battle.gear:
+		battle.gear[kind] = Save.whole(data, kind, 0, Battle.PRICES.size())
+	story = Save.whole(data, "story", TALK, DONE)
+	var settings: Variant = data.get("settings")
+	if settings is Dictionary:
+		for key: String in hud.toggles:
+			if settings.get(key) is bool:
+				hud.toggles[key].button_pressed = settings[key]
+	loading = false
+	match save.status:
+		Save.LOADED:
+			last_line = "ยินดีต้อนรับกลับ  โหลดความคืบหน้าแล้ว"
+		Save.RESTORED:
+			hud.tell("ไฟล์เซฟเสีย  กู้คืนจากไฟล์สำรองแล้ว", 6.0)
+		Save.BROKEN:
+			hud.tell("เปิดไฟล์เซฟไม่ได้  เริ่มใหม่และเก็บไฟล์เดิมไว้ให้", 6.0)
+		Save.NEWER:
+			hud.tell("เซฟนี้มาจากเกมรุ่นใหม่กว่า\nรอบนี้จะไม่บันทึก เพื่อรักษาไฟล์เดิม", 6.0)
+	hud.save_note = "บันทึกอัตโนมัติ"
+	if save.frozen:
+		hud.save_note = "รอบนี้ไม่บันทึก"
+	elif not OS.is_userfs_persistent():
+		hud.save_note = "เบราว์เซอร์นี้เก็บเซฟไม่ได้"
+		hud.tell("เบราว์เซอร์นี้เก็บเซฟไม่ได้  ปิดหน้าแล้วความคืบหน้าจะหาย\nลองเลิกใช้โหมดส่วนตัว", 6.0)
+
+func _save() -> void:
+	if loading or save.frozen:
+		return
+	var settings := {}
+	for key: String in hud.toggles:
+		settings[key] = hud.toggles[key].button_pressed
+	var data := {"level": battle.level, "exp": battle.exp_points, "coins": battle.coins, "story": story, "settings": settings}
+	data.merge(battle.gear)
+	if save.write(data):
+		return
+	hud.save_note = "บันทึกไม่สำเร็จ"
+	hud.tell("บันทึกความคืบหน้าไม่สำเร็จ  พื้นที่เก็บข้อมูลอาจเต็ม", 4.0)
+
+# Asked for twice in the settings menu.
+func restart() -> void:
+	battle.level = 1
+	battle.exp_points = 0
+	battle.coins = 0
+	for kind: String in battle.gear:
+		battle.gear[kind] = 0
+	battle.energy = 30
+	battle.greeted = false
+	story = TALK
+	open_menu("")
+	_wake(Vector3(0, 0, 5.5), "")
+	_save()
+
+func _advance(next: int) -> void:
+	story = next
+	_save()
+	_journal()
+	hud.show_objective()
+
+func _travel(area: int) -> void:
+	world.barred = story < HUNT
+	warned = false
+	# Once beaten, the bandits stay away until the whole story is told.
+	var who := ""
+	if area == World.FIELD and (story < HUNT or (story == DONE and world.area == World.VILLAGE)):
+		who = "bandits"
+	elif area == World.CAMP and story in [HUNT, DONE]:
+		who = "boss"
+	world.load_area(area)
+	_mood(DUSK if area == World.CAMP else DAY)
+	battle.enter_area(who)
+
+func _mood(air: Dictionary) -> void:
+	$Sun.rotation_degrees = air.sun
+	$Sun.light_color = air.light
+	$Sun.light_energy = air.power
+	var env: Environment = $Daylight.environment
+	var dome: ProceduralSkyMaterial = env.sky.sky_material
+	dome.sky_top_color = air.top
+	dome.sky_horizon_color = air.low
+	dome.ground_horizon_color = air.ground
+	env.ambient_light_energy = air.ambient
+	env.fog_light_color = air.fog
+	env.fog_density = air.haze
+	if air == DUSK:
+		for paint: String in DUSK_SKY:
+			world.sky.set_shader_parameter(paint, DUSK_SKY[paint])
+		world.sky.set_shader_parameter("sun", $Sun.basis.z)
+		world.art.skin.set_shader_parameter("glow", 1.8)
+
+func _on_won() -> void:
+	if battle.group == "boss":
+		last_line = "เตียวก๊กพ่ายแล้ว  ค่ายโพกผ้าเหลืองแตก"
+		world.unbar()
+		_advance(REPORT if story == HUNT else story)
+		return
+	last_line = "โจรแตกพ่าย  รอยล้อเกวียนมุ่งขึ้นเหนือ" + ("\nได้เงินแล้ว แวะร้านค้าในเมืองก่อนก็ได้" if battle.can_shop() else "")
+	if story in [CART, BANDITS]:
+		world.unbar()
+		_advance(HUNT)
+	else:
+		_advance(story)
+
+func _on_setting(key: String, on: bool) -> void:
+	match key:
+		"shadows":
+			$Sun.shadow_enabled = on
+		"sound":
+			AudioServer.set_bus_mute(0, not on)
+		"shake":
+			steady = not on
+	_save()
+
+# Wake up beside the well with nothing gained and nothing lost.
+func _revive() -> void:
+	var advice := "แวะร้านค้าเสริมกำลังก่อนกลับไปสู้" if battle.can_shop() else "พักให้หายแล้วค่อยกลับไปสู้"
+	_wake(Vector3(-1.6, 0, 3.0), "ฟื้นแล้วที่ข้างบ่อน้ำ " + advice)
+
+func _wake(at: Vector3, news: String) -> void:
+	_clear_input()
+	_travel(World.VILLAGE)
+	visual.reset_pose()
+	visual.rotation.y = 0
+	player.position = at
+	reset_camera()
+	last_line = news
+	_journal()
+
 func _journal() -> void:
-	var area := "ทุ่งต้นอ้อ" if world.field else "เมืองชิงหลิว"
-	var task := "คุยกับผู้ดูแลคลังข้างบ่อน้ำ"
-	if accepted:
-		task = "ออกประตูเหนือไปทุ่งต้นอ้อ"
-	if world.field:
-		task = "ดูเกวียนข้างธงคราม" if accepted else "กลับไปคุยกับผู้ดูแลคลัง"
-		if saw_cart:
-			task = "กลับหมู่บ้านทางประตูใต้"
-	elif accepted and saw_cart:
-		task = "พบเกวียนแล้ว  ·  สำรวจหมู่บ้าน"
-	var hint := "ลากเพื่อหมุนกล้อง" if hud.touch else "WASD เดิน · Shift วิ่ง · C คอมโบ · B อารมณ์"
-	hud.update_journal(area, task, hint if last_line.is_empty() else last_line)
+	var home := world.area == World.VILLAGE
+	var task := ""
+	match story:
+		TALK:
+			task = "คุยกับผู้ดูแลคลังข้างบ่อน้ำ" if home else "กลับไปคุยกับผู้ดูแลคลัง"
+		CART:
+			task = "ออกประตูเหนือไปทุ่งต้นอ้อ" if home else "ดูเกวียนข้างธงคราม"
+		BANDITS:
+			task = "กลับไปไล่โจรที่ทุ่ง" if home else "ไล่โจรโพกผ้าเหลืองหลังเกวียน"
+		HUNT:
+			task = "ปราบเตียวก๊กที่แท่นบูชา" if world.area == World.CAMP else "ขึ้นเหนือไปค่ายโพกผ้าเหลือง"
+		REPORT:
+			task = "แจ้งข่าวดีกับผู้ดูแลคลัง" if home else "กลับไปหาผู้ดูแลคลัง"
+		DONE:
+			task = "จบเรื่องแล้ว  ·  ท้าสู้อีกครั้งได้ทางเหนือ"
+	var hint := "ลากเพื่อหมุนกล้อง" if hud.touch else "WASD เดิน · Shift วิ่ง · J ฟัน · Space หลบ · L ตั้งรับ"
+	hud.update_journal(World.NAMES[world.area], task, hint if last_line.is_empty() else last_line)
+
+# Where the present task is, for the map.
+func goal() -> Vector3:
+	var north := Vector3(0, 0, -World.GATE_Z)
+	match world.area:
+		World.VILLAGE:
+			return World.KEEPER if story in [TALK, REPORT] else north
+		World.FIELD:
+			if story in [TALK, REPORT]:
+				return -north
+			return World.CART if story == CART else Vector3(0, 0, -5.2) if story == BANDITS else north
+	return World.BOSS if battle.group == "boss" and not battle.cleared else -north
 
 func nearby() -> bool:
-	return not world.field and player.position.distance_to(World.KEEPER) <= 2.0
+	return world.keeper != null and player.position.distance_to(World.KEEPER) <= 2.0
+
+# What E does here: talk, buy or nothing. All three stalls sell the same goods.
+func offer() -> String:
+	var stall := world.stall_near(player.position)
+	if stall != Vector3.INF:
+		var gap := player.position.distance_to(stall)
+		if gap <= 2.1 and not (nearby() and player.position.distance_to(World.KEEPER) < gap):
+			return "ซื้อ"
+	return "คุย" if nearby() else ""
+
+func _buy(kind: String) -> void:
+	var cost := battle.price(kind)
+	if battle.buy(kind):
+		_save()
+		hud.show_shop(battle, "ขอบคุณที่อุดหนุน")
+	else:
+		hud.show_shop(battle, "เงินไม่พอ  ขาดอีก %d เหรียญ" % (cost - battle.coins) if cost else "เสริมครบทุกขั้นแล้ว")
 
 func interact() -> void:
 	if get_tree().paused:
 		return
-	if not nearby():
-		hud.show_objective()
-		return
-	if page == LINES.size() - 1:
-		accepted = true
-		_end_dialog()
-		return
-	_clear_input()
 	if page == -1:
+		var deal := offer()
+		if deal == "ซื้อ":
+			hud.show_shop(battle, "สู้โจรและบอสเพื่อหาเงินเพิ่ม")
+			open_menu("ร้านค้า")
+			return
+		if deal.is_empty():
+			hud.show_objective()
+			return
+		_clear_input()
 		visual.reset_pose()
 		visual.perform(&"Salute")
 		world.guest = player.position
 		world.keeper.talking = true
+		speaker = "ผู้ดูแลคลัง"
+		script_lines = LINES[story]
+	elif page == script_lines.size() - 1:
+		_finish_dialog()
+		return
 	page += 1
-	last_line = LINES[page]
-	hud.show_line(last_line, page)
+	last_line = script_lines[page]
+	hud.show_line(speaker, last_line, page, script_lines.size())
+
+# The last page was read. Leaving early with Esc settles nothing.
+func _finish_dialog() -> void:
+	var told := world.keeper != null
+	_end_dialog()
+	if not told:
+		return
+	if story == TALK:
+		_advance(CART)
+	elif story == REPORT:
+		var news := battle.gain(REWARD[0], REWARD[1])
+		battle.sound.play("win")
+		hud.tell("จบเรื่อง  โจรโพกผ้าเหลือง\n" + news, 6.0)
+		_advance(DONE)
 
 func _end_dialog() -> void:
 	visual.reset_pose()
-	world.keeper.talking = false
 	page = -1
-	hud.show_line("", -1)
+	hud.show_line("", "", -1, 0)
+	if world.keeper:
+		world.keeper.talking = false
+	if battle.parley:
+		last_line = ""
+		camera.make_current()
+		battle.boss.idle = "Idle"
+		battle.parley = false
+		battle.alert()
 	_journal()
+
+# The boss looks up, thunder answers, and the fight begins.
+func _on_met() -> void:
+	_clear_input()
+	visual.reset_pose()
+	var to := battle.boss.position - player.position
+	visual.rotation.y = atan2(to.x, to.z)
+	threat = 0
+	speaker = "เตียวก๊ก"
+	script_lines = THREAT
+	page = 0
+	last_line = THREAT[0]
+	hud.show_line(speaker, last_line, 0, 1, "เริ่มสู้")
+	battle.boss.idle = "Storm"
+	battle.sound.play("roar")
+	for i in 4:
+		battle.seal(battle.boss.position + Vector3(2.1 * (1 if i % 2 else -1), 0, 1.0 - 2.0 * (i / 2)), 0.9 + 0.35 * i, [])
+	_film_boss()
+	stage.make_current()
+
+func _film_boss() -> void:
+	var u := smoothstep(0.0, THREAT_TIME, threat)
+	var foot := battle.boss.position
+	stage.position = foot + Vector3(-1.5 + 1.1 * u, 0.75 + 0.35 * u, 4.3 - 0.9 * u)
+	stage.look_at(foot + Vector3(0, 1.12, 0))
 
 func open_menu(title: String) -> void:
 	_clear_input()
@@ -99,50 +474,81 @@ func open_menu(title: String) -> void:
 	hud.show_menu(title)
 
 func _practice(clip: StringName) -> void:
-	if page >= 0:
+	if page >= 0 or visual.down:
+		return
+	if clip == &"Potion":
+		if not get_tree().paused:
+			battle.drink()
 		return
 	if get_tree().paused:
 		open_menu("")
 		visual.reset_pose()
+	if clip == &"Skill" and battle.fighting() and battle.energy < battle.SKILL_COST:
+		hud.tell("พลังไม่พอ  ฟันโดนศัตรูเพื่อเพิ่มพลัง", 1.4)
+		return
 	if clip == &"Movie":
 		_play_movie()
 	else:
+		var way := _heading()
+		if clip == &"Dodge" and way != Vector3.ZERO:
+			visual.rotation.y = atan2(way.x, way.z)
 		visual.perform(clip)
 		if hud.EMOTIONS.has(clip) and (visual.action == clip or (clip == &"Ready" and visual.action == &"")):
 			hud.show_emotion(clip)
 
 func _play_movie() -> void:
-	if film or page >= 0 or get_tree().paused:
+	if film or page >= 0 or get_tree().paused or visual.down:
 		return
+	var strike := battle.fighting()
+	# A press meant for the last bandit should not start the full film.
+	if battle.cleared and hud.banner_time > 0:
+		return
+	if strike:
+		if battle.energy < battle.MAX_ENERGY:
+			hud.tell("ไม้ตายใช้พลังเต็มหลอด  ฟันโดนศัตรูเพื่อเพิ่มพลัง", 1.6)
+			return
+		battle.energy = 0
+		hud.show_stats(battle)
 	_clear_input()
-	film = ULTIMATE.instantiate()
-	film.process_mode = Node.PROCESS_MODE_ALWAYS
-	film.connect("finished", _end_movie, CONNECT_ONE_SHOT)
 	get_tree().paused = true
+	hud.hide()
+	_open_film(world.area if strike else World.VILLAGE, strike)
+	film.connect("finished", _end_movie, CONNECT_ONE_SHOT)
+
+func _open_film(area: int, brief: bool) -> void:
+	film = ULTIMATE.instantiate()
+	film.brief = brief
+	film.area = area
+	film.process_mode = Node.PROCESS_MODE_ALWAYS
 	world.hide()
 	player.hide()
-	hud.hide()
 	$Sun.hide()
 	add_child(film)
 
-func _end_movie() -> void:
-	if not film:
-		return
+func _close_film() -> void:
 	film.hide()
 	film.queue_free()
 	film = null
 	camera.make_current()
 	world.show()
 	player.show()
-	hud.show()
 	$Sun.show()
+
+func _end_movie() -> void:
+	if not film:
+		return
+	var strike: bool = film.brief
+	_close_film()
+	hud.show()
 	_clear_input()
 	get_tree().paused = false
+	if strike:
+		battle.dragon()
 
 func reset_camera() -> void:
 	rig.rotation.y = 0
 	pitch.rotation.x = deg_to_rad(-7)
-	arm.spring_length = 3.8
+	zoom = 3.8
 
 func _rotate_camera(offset: Vector2) -> void:
 	rig.rotation.y -= offset.x * 0.006
@@ -182,6 +588,13 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if get_tree().paused:
+		if hud.shop.is_visible_in_tree() and event is InputEventKey and event.pressed and not event.echo:
+			var pick: int = event.physical_keycode - KEY_1
+			if pick >= 0 and pick < battle.gear.size():
+				_buy(battle.gear.keys()[pick])
+			elif event.is_action("interact"):
+				open_menu("")
+			get_viewport().set_input_as_handled()
 		return
 	# A touch already fires on contact. Ignore the matching synthetic mouse click.
 	if event is InputEventMouseButton and event.device == InputEvent.DEVICE_ID_EMULATION:
@@ -259,13 +672,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
 				if event.device != InputEvent.DEVICE_ID_EMULATION:
-					visual.perform(&"Attack")
+					_practice(&"Attack")
 			MOUSE_BUTTON_RIGHT:
 				rotating = true
 			MOUSE_BUTTON_WHEEL_UP:
-				arm.spring_length = maxf(3.2, arm.spring_length - 0.4)
+				zoom = maxf(3.2, zoom - 0.4)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				arm.spring_length = minf(7, arm.spring_length + 0.4)
+				zoom = minf(7, zoom + 0.4)
 	elif event is InputEventMouseMotion and rotating:
 		_rotate_camera(event.relative)
 	elif event is InputEventScreenTouch and event.pressed and camera_finger == -1:
@@ -273,39 +686,64 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag and event.index == camera_finger:
 		_rotate_camera(event.relative)
 
+# Where the player is steering, relative to the camera.
+func _heading() -> Vector3:
+	var steer := (Input.get_vector("move_left", "move_right", "move_up", "move_down") + hud.stick).limit_length()
+	return rig.basis * Vector3(steer.x, 0, steer.y)
+
 func _physics_process(delta: float) -> void:
 	if get_tree().paused:
 		return
-	var input_dir := Vector2.ZERO
+	var direction := Vector3.ZERO
 	if page < 0 and visual.action == &"":
-		input_dir = (Input.get_vector("move_left", "move_right", "move_up", "move_down") + hud.stick).limit_length()
+		direction = _heading()
 	var running := Input.is_action_pressed("sprint") or hud.stick.length() >= 0.97
-	var direction := rig.basis * Vector3(input_dir.x, 0, input_dir.y)
 	var pace := RUN_SPEED if running else SPEED
 	if Input.is_action_pressed("stroll"):
 		pace = 1.1
 		running = false
-	player.velocity = direction * pace + visual.dodge_velocity()
+	player.velocity = direction * pace + visual.dodge_velocity() + battle.lunge() + battle.shove
 	player.velocity.y = -1.0
 	if direction.length_squared() > 0:
 		visual.rotation.y = atan2(direction.x, direction.z)
 	var before := player.position
 	player.move_and_slide()
 	var travel := player.position - before
-	visual.animate(delta, Vector2(travel.x, travel.z).length(), running, Input.is_action_pressed("guard"))
-	if world.at_gate(player.position):
-		world.load_area(not world.field)
+	visual.animate(delta, Vector2(travel.x, travel.z).length(), running, page < 0 and Input.is_action_pressed("guard"))
+	battle.step(delta)
+	if battle.fallen > 1.7:
+		battle.fallen = 0
+		_revive()
+	elif world.at_gate(player.position) and not visual.down:
+		var side := world.at_gate(player.position)
+		_travel(World.ROADS[world.area][side])
+		last_line = ""
 		visual.reset_pose()
-		player.position = Vector3(0, 0, 7.1 if world.field else -7.1)
+		player.position = Vector3(0, 0, -7.1 * side)
 		_journal()
-	elif world.field and accepted and not saw_cart and player.position.distance_to(World.CART) < 2.4:
-		saw_cart = true
-		last_line = "พบเกวียนเสบียงล้มอยู่ข้างธงคราม"
-		_journal()
-		hud.show_objective()
+	elif world.area == World.FIELD and story == CART and player.position.distance_to(World.CART) < 2.4:
+		last_line = "พบเกวียนเสบียง  โจรโพกผ้าเหลืองยังอยู่ด้านหลัง"
+		_advance(BANDITS)
+	elif world.bar and not warned and player.position.distance_to(world.bar.position) < 2.6:
+		warned = true
+		hud.tell("ทางขึ้นเหนือถูกขวางไว้  ต้องไล่โจรให้หมดก่อน", 2.4)
+	if battle.parley:
+		threat += delta
+		_film_boss()
+		if threat >= THREAT_TIME:
+			_end_dialog()
+	# Step back and look down a little while blades are out.
+	closeness = move_toward(closeness, 1.0 if battle.engaged else 0.0, delta * 1.4)
 	_follow()
 
 func _follow() -> void:
 	rig.position = player.position + Vector3.UP * 0.95
-	hud.sync(world.field, player.position, rig.rotation.y, camera, World.KEEPER + Vector3.UP * 1.56, nearby())
+	var near := smoothstep(0.0, 1.0, closeness)
+	arm.spring_length = lerpf(zoom, maxf(zoom, 5.8), near)
+	arm.rotation.x = -0.3 * near
+	var jolt := 0.0 if steady else battle.shake * 0.035
+	camera.h_offset = jolt * sin(battle.shake * 41.0)
+	camera.v_offset = jolt * cos(battle.shake * 53.0)
+	hud.sync(world.area, player.position, rig.rotation.y, camera, World.KEEPER + Vector3.UP * 1.56, world.stall_near(player.position), offer(), goal())
+	hud.show_battle(battle, camera)
 	hud.track_hero(camera.unproject_position(player.position + Vector3.UP * 1.62), visual.action)

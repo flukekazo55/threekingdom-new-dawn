@@ -4,7 +4,6 @@ signal finished
 const Spirit = preload("res://scripts/dragon_spirit.gd")
 const Hero = preload("res://scripts/guan_yu.gd")
 const City = preload("res://scripts/world.gd")
-const CENTER := Vector3(0, 0, 5.0)
 const DURATION := 12.0
 const DUSK := {
 	"zenith": [Color("5a6fa8"), Color("0b1a35")], "horizon": [Color("ffc48a"), Color("1d5a63")],
@@ -19,17 +18,30 @@ var elapsed := 0.0
 var curtain := ColorRect.new()
 var done := false
 var cue := 0
+# In battle only the dragon's release is played, out in the field.
+var brief := false
+var area := City.VILLAGE
+var center := Vector3(0, 0, 5.0)
+var ending := DURATION
 
 func _ready() -> void:
-	city.load_area(false)
-	# Clear the performing lane. The game world is never used as a stage.
-	city.keeper.hide()
-	for actor in city.street.people:
-		if actor.start != actor.finish:
-			actor.hide()
-	hero.position = CENTER
+	city.load_area(area)
+	if brief:
+		# Clear of the field gate and the war banner.
+		center = Vector3(0.6, 0, 3.3)
+		elapsed = 5.3
+		ending = 9.7
+		cue = 1
+		$Score.play(elapsed)
+	else:
+		# Clear the performing lane. The game world is never used as a stage.
+		city.keeper.hide()
+		for actor in city.street.people:
+			if actor.start != actor.finish:
+				actor.hide()
+	hero.position = center
 	add_child(dragon)
-	dragon.position = CENTER
+	dragon.position = center
 	dragon.hide()
 	var sky := Environment.new()
 	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -53,11 +65,11 @@ func _ready() -> void:
 	overlay.add_child(curtain)
 	curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_camera(0)
+	_camera(elapsed)
 
 func _shot(eye: Vector3, aim: Vector3, fov: float) -> void:
-	view.position = CENTER + eye
-	view.look_at(CENTER + aim)
+	view.position = center + eye
+	view.look_at(center + aim)
 	view.fov = fov
 
 func _camera(t: float) -> void:
@@ -92,20 +104,20 @@ func _camera(t: float) -> void:
 	city.art.skin.set_shader_parameter("glow", 1.0 + 1.8 * charge)
 	for paint: String in DUSK:
 		city.sky.set_shader_parameter(paint, DUSK[paint][0].lerp(DUSK[paint][1], charge))
-	curtain.color = Color(0.73,1,0.92,burst*0.58) if burst > 0.01 else Color(0.012,0.023,0.044,1.0-smoothstep(0,0.41,t)+smoothstep(11.24,11.98,t))
+	curtain.color = Color(0.73,1,0.92,burst*0.58) if burst > 0.01 else Color(0.012,0.023,0.044,1.0-smoothstep(0,0.41,t)+smoothstep(ending-0.76,ending-0.02,t))
 
 func _process(delta: float) -> void:
 	var t := elapsed
-	if t >= DURATION:
+	if t >= ending:
 		finish()
 		return
 	# Slow the raised blade, release at 8.16 seconds, then settle.
 	var speed := 1.0
 	if t < 2.18:
-		hero.position.z = CENTER.z - 1.6 + t * 1.6 / 2.18
+		hero.position.z = center.z - 1.6 + t * 1.6 / 2.18
 		hero.animate(delta, delta*1.6/2.18, false, false)
 	else:
-		hero.position = CENTER
+		hero.position = center
 		if t >= 2.72 and cue == 0:
 			cue += 1
 			hero.perform(&"Combo")

@@ -23,6 +23,7 @@ light_color = Color(1, 0.74, 0.46, 1)
 light_energy = 1.5
 shadow_enabled = true
 shadow_opacity = 0.9
+directional_shadow_mode = 0
 directional_shadow_max_distance = 24.0
 
 [node name="Jade" type="OmniLight3D" parent="."]
