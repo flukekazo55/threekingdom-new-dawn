@@ -246,11 +246,13 @@ func _check_story() -> void:
 	game.player.position = Vector3(0, 0, 2.4)
 	await _frames(3)
 	_check(battle.parley and game.page == 0 and game.stage.current and not battle.engaged, "The boss makes his entrance")
+	_check(battle.boss.figure.face.speaking() and not game.player.visible, "His mouth speaks the threat")
 	_press(&"swing")
 	_check(game.visual.action == &"", "No swinging during the entrance")
 	_press(&"pause_game")
 	await _frames(2)
 	_check(battle.engaged and not paused and game.camera.current and game.page == -1, "Esc starts the fight")
+	_check(game.player.visible, "The hero is back in the picture")
 	battle.rally(battle.boss)
 	_check(battle.living() == 3, "Two soldiers answer the call")
 	battle.boss.enraged = true

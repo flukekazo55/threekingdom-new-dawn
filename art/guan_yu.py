@@ -245,16 +245,31 @@ def head():
         def face(x,y,depth=0.):
             return (s*x,y,.026+.199*(1-(x/.205)**2)**.5+depth)
         eye = 'eye.L' if s == 1 else 'eye.R'
-        sweep(eye,BLACK,[face(x,y,.005) for x,y in [(.037,.967),(.056,.976),(.087,.98),
+        sweep(h,BLACK,[face(x,y,.005) for x,y in [(.037,.967),(.056,.976),(.087,.98),
               (.12,.978),(.144,.977),(.16,.981)]],[0,.006,.009,.009,.006,0],6)
-        sweep(h,BLACK,[face(x,y,.006) for x,y in [(.026,.991),(.047,1.002),
+        sweep('brow.'+eye[-1],BLACK,[face(x,y,.006) for x,y in [(.026,.991),(.047,1.002),
               (.095,1.03),(.126,1.039),(.157,1.047)]],[0,.006,.009,.008,0],6)
         for x in [.107,.125,.143]:
             sweep(h,BLUSH,[face(x-.006,.929,.003),face(x+.006,.949,.003)],[.002,.003],4)
         sweep(h,INK,[(s*.012,.893,.226),(s*.048,.889,.234),(s*.086,.868,.231),
               (s*.121,.868,.213),(s*.146,.893,.187),(s*.15,.918,.176)],
               [.003,.015,.02,.016,.008,0],6)
-    sweep(h,BROWN,[(-.05,.842,.213),(-.011,.851,.219),(.019,.849,.22),
+        # Long phoenix eyes wait folded under the lids and open downwards.
+        across = [i/8 for i in range(9)]
+        lid = lambda u:.968+.013*sin(pi*min(1,u*1.3)/2)
+        low = lambda u:.034*sin(pi*(.06+.88*u))**.75
+        part.add(eye,PEARL,[[face(.043+.112*u,lid(u)-low(u)*k,.0035) for u in across] for k in (0,.5,1)],False)
+        sweep(eye,BLACK,[face(.043+.112*u,lid(u)-low(u),.0045) for u in across],[0,.002,.003,.003,.003,.003,.003,.002,0],4)
+        for color,size,off in [(BROWN,.0165,.0045),(BLACK,.0095,.0075)]:
+            oval('pupil.'+eye[-1],color,face(.098,.9635,off),(size,size*1.05,.005),10,4)
+        oval('pupil.'+eye[-1],PEARL,face(.098-s*.005,.97,.0125),(.0042,.0045,.002),6,3)
+    # The open mouth hangs from the lip line: dark inside, teeth above and the tongue below.
+    across = [-1+i/5 for i in range(11)]
+    inside = lambda x,k,off=0.:(.041*x,.849-.004*x*x-.043*k*(1-x*x)**.5,.2235-.012*x*x-.014*k+off)
+    part.add('mouth',INK,[[inside(x,k) for x in across] for k in (0,.35,.7,1)],False)
+    part.add('mouth',PEARL,[[inside(.86*x,k,.002) for x in across] for k in (.02,.27)],False)
+    part.add('mouth',BLUSH,[[inside(.62*x,k,.002) for x in across] for k in (.68,.8,.93)],False)
+    sweep('lip',BROWN,[(-.05,.842,.213),(-.011,.851,.219),(.019,.849,.22),
                    (.045,.84,.213)],[0,.004,.004,0],5)
     sweep(h,BLUSH,[(-.012,.927,.227),(.003,.922,.23),(.016,.926,.226)],[0,.003,0],4)
     # A chest-wide beard hangs from the jaw and sweeps towards the trailing ribbons.

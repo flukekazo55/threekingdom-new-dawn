@@ -16,6 +16,8 @@ const ACTS: Array[Array] = [
 	# A whirl, a thrust at the viewer, then the shout of Changban bridge: he leaps, stamps at 6.57 and lets go at 8.13.
 	[[2.72, &"Skill"], [4.4, &"Attack"], [5.4, &"Roar"], [9.75, &"Victory"]],
 ]
+# When each of them says the name of the move, inside the part that battles show too.
+const CALL: Array[Vector2] = [Vector2(5.45, 6.3), Vector2(7.0, 7.8)]
 # What the sky turns into while each general's power gathers, then its light, its haze and the flash of the blow.
 const NIGHT: Array[Dictionary] = [
 	{"zenith": Color("0b1a35"), "horizon": Color("1d5a63"), "peaks": Color("0d2c3c"), "cloud_lit": Color("3f8f8c"), "cloud_shade": Color("12304a"),
@@ -24,6 +26,8 @@ const NIGHT: Array[Dictionary] = [
 		"sun_glow": Color("ffc070"), "light": Color(1, 0.62, 0.25), "haze": Color("a87a4e"), "flash": Color(1, 0.95, 0.82)},
 ]
 var who := Heroes.GUAN_YU
+var words: Array[Vector3] = []
+var title := Label.new()
 var hero: Hero
 @onready var view: Camera3D = $Camera
 @onready var city: City = $City
@@ -90,7 +94,35 @@ func _ready() -> void:
 	overlay.add_child(curtain)
 	curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	words = Hero.Face.read(Heroes.CAST[who].ultimate, CALL[who].y - CALL[who].x)
+	title.text = Heroes.CAST[who].ultimate
+	title.add_theme_font_override("font", preload("res://assets/fonts/NotoSansThai.ttf"))
+	title.add_theme_font_size_override("font_size", 54)
+	title.add_theme_color_override("font_color", Color("fff3d0"))
+	title.add_theme_color_override("font_outline_color", Color(NIGHT[who].haze.darkened(0.55), 0.95))
+	title.add_theme_constant_override("outline_size", 16)
+	title.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	title.offset_bottom = -36
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(title)
+	_speak(elapsed)
 	_camera(elapsed)
+
+# He calls out the move. The name stays a moment longer than his mouth moves.
+func _speak(t: float) -> void:
+	var call := CALL[who]
+	title.visible = t > call.x and t < call.y + 0.55
+	title.modulate.a = smoothstep(call.x, call.x + 0.12, t) - smoothstep(call.y + 0.3, call.y + 0.55, t)
+	hero.voice = Hero.Face.QUIET
+	hero.stare = t > call.x - 0.15 and t < 9.4
+	if t > call.x and t < call.y:
+		hero.voice = Hero.Face.shape_at(words, t - call.x)
+	elif who == Heroes.ZHANG_FEI and t >= call.y and t < 9.35:
+		# Rounded lips draw the breath, then the shout tears them open until it dies away.
+		var roar := smoothstep(8.07, 8.16, t) * (1.0 - smoothstep(9.05, 9.35, t))
+		hero.voice = Vector2(lerpf(0.3 * smoothstep(call.y, call.y + 0.15, t), 1.4 + 0.05 * sin(t * 47.0), roar), lerpf(0.55, 1.08, roar))
 
 func _shot(eye: Vector3, aim: Vector3, fov: float) -> void:
 	view.position = center + eye
@@ -116,15 +148,15 @@ func _shout_camera(t: float) -> void:
 	elif t < STAMP:
 		var u := (t - 5.4) / (STAMP - 5.4)
 		_shot(Vector3(-1.5 + 0.3 * u, 0.14, 2.9), Vector3(0, 0.75 + 0.75 * sin(PI * smoothstep(0.35, 1.0, u)), 0), 50)
-	elif t < 7.2:
+	elif t < 6.95:
 		_shot(Vector3(-0.75, 0.24, 3.0 - 0.3 * (t - STAMP)), Vector3(0.05, 0.62, 0), 42)
 	elif t < 8.12:
-		var u := smoothstep(7.2, 8.12, t)
-		_shot(Vector3(-0.75, 0.86, 2.5).lerp(Vector3(-0.35, 0.98, 1.6), u), Vector3(0, 0.98, 0), 38)
+		var u := smoothstep(6.95, 8.12, t)
+		_shot(Vector3(-0.8, 0.92, 2.1).lerp(Vector3(-0.35, 0.98, 1.55), u), Vector3(0, 0.98, 0), 38)
 	elif t < 8.8:
 		# Blown back by the voice.
 		var u := 1.0 - exp(-(t - 8.12) * 7.0)
-		_shot(Vector3(-0.35, 0.98, 1.6).lerp(Vector3(-0.7, 0.7, 4.1), u), Vector3(0, 1.0, 0), 38 + 12 * u)
+		_shot(Vector3(-0.35, 0.98, 1.55).lerp(Vector3(-0.7, 0.7, 4.1), u * smoothstep(8.12, 8.5, t)), Vector3(0, 1.0, 0), 38 + 12 * u * smoothstep(8.12, 8.5, t))
 	elif t < 9.7:
 		var u := (t - 8.8) / 0.9
 		_shot(Vector3(-1.9 + 0.5 * u, 3.3 + 0.2 * u, 3.7), Vector3(0, 0.3, 0), 56)
@@ -145,10 +177,14 @@ func _camera(t: float) -> void:
 		_shot(Vector3(-1.23, 2.15, 4.6).lerp(Vector3(-0.36, 0.87, 2.78),u), Vector3(0, 0.87, 0), 43-4*u)
 	elif t < 3.0:
 		_shot(Vector3((t-2.7)*0.4, 1.04, 1.41), Vector3(0, 1.02, 0), 30-6*(t-2.4))
-	elif t < 5.45:
+	elif t < 5.3:
 		var u := (t-3.0)/2.45
 		_shot(Vector3(1.01-2.1*u, 0.69+0.45*u, 2.82+0.46*u), Vector3(0, 0.91, 0.1), 40)
-	elif t < 6.64:
+	elif t < 6.4:
+		# Guan Yu opens his eyes and names the move.
+		var u := smoothstep(5.3, 6.4, t)
+		_shot(Vector3(-0.42 + 0.3 * u, 0.98, 1.6 - 0.25 * u), Vector3(0, 0.89, 0), 33)
+	elif t < 6.94:
 		var u := (t-5.45)/1.19
 		_shot(Vector3(-1.81+0.48*u, 1.66+0.39*u, 3.36), Vector3(0, 0.83, 0), 38+5*u)
 	elif t < 8.13:
@@ -175,6 +211,7 @@ func _camera(t: float) -> void:
 
 func _process(delta: float) -> void:
 	var t := elapsed
+	_speak(t)
 	if t >= ending:
 		finish()
 		return

@@ -81,7 +81,7 @@ def keeper():
     # Neat beard: one shaped volume under two brushed moustache strokes.
     hair = rgb('3a2523')
     p.lathe([(.655,0,0,.185),(.67,.028,.02,.185),(.71,.066,.04,.188),(.76,.104,.056,.186),(.805,.126,.066,.158),
-             (.836,.125,.052,.14),(.855,.1,.01,.1)],hair,'head',18,2.,12,cell=HAIR)
+             (.836,.125,.052,.14),(.855,.1,.01,.1)],hair,'jaw',18,2.,12,cell=HAIR)
     for s in (-1,1):
         p.tube([p.face(s*.004,.883,.006),p.face(s*.03,.884,.013),p.face(s*.068,.867,.012),p.face(s*.098,.846,.004)],
                [.006,.0135,.012,.001],hair,'head',8,9,cell=HAIR)
@@ -261,7 +261,7 @@ def elder():
                [.007,.0155,.0145,.011,0],white,'head',9,12,cell=HAIR)
     p.lathe([(.46,0,0,.235),(.49,.022,.016,.232),(.56,.052,.03,.222),(.64,.078,.042,.208),(.72,.1,.052,.19),(.79,.124,.064,.165),
              (.832,.128,.054,.142),(.856,.1,.01,.1)],white,
-            lambda q:{'head':ease(.5,.78,q.y),'spine':1-ease(.5,.78,q.y)},20,2.,14,cell=HAIR,flutter=lambda v,q:.22*(1-v)**1.5)
+            lambda q:{'jaw':ease(.5,.78,q.y),'spine':1-ease(.5,.78,q.y)},20,2.,14,cell=HAIR,flutter=lambda v,q:.22*(1-v)**1.5)
     p.cap(white,lambda a: 1.165-.1*ease(.6,1.1,abs(a))-.15*ease(1.0,1.5,abs(a))-.09*ease(1.6,2.4,abs(a)),.018)
     p.lathe([(1.165,.035,.035,-.03),(1.185,.066,.064,-.03),(1.225,.074,.07,-.032),(1.262,.045,.043,-.034),(1.27,0,0,-.034)],
             white,'hair',16,count=8,cell=HAIR)
@@ -448,12 +448,12 @@ def farmer():
         p.sleeve(side,shirt,rgb('c9b083'),bare=True,puff=.078)
         p.hand(side,side == 'L')
     hair = rgb('2f2220')
-    p.head('5a3a22','2f2220',.05,1.35,smile=1.5,nose=1.25)
+    p.head('5a3a22','2f2220',.05,1.35,smile=1.5,nose=1.25,out=.009)
     p.cap(hair,lambda a: 1.07-.12*ease(.75,1.2,abs(a))-.11*ease(1.5,2.4,abs(a)),.014)
     # Short full beard hugging the jaw.
     p.lathe([(.745,0,0,.11),(.752,.05,.04,.115),(.775,.105,.076,.112),(.81,.158,.088,.105),(.842,.18,.07,.098),(.862,.165,.03,.09)],
-            hair,'head',20,2.,9,cell=HAIR)
-    p.line([(-.05,.853),(-.02,.846),(0,.844),(.02,.846),(.05,.853)],[.001,.004,.005,.004,.001],p.lips*.8,off=.012)
+            hair,'jaw',20,2.,9,cell=HAIR)
+    p.line([(-.05,.853),(-.02,.846),(0,.844),(.02,.846),(.05,.853)],[.001,.004,.005,.004,.001],p.lips*.8,'lip',off=.012)
     for s in (-1,1):
         p.tube([p.face(s*.004,.88,.006),p.face(s*.03,.88,.012),p.face(s*.07,.862,.01)],[.006,.012,.001],hair,'head',8,7,cell=HAIR)
     # Wide woven hat in one smooth cone, with a tied cord.

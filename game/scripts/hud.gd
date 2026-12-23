@@ -86,6 +86,8 @@ var toggle := ActionButton.new()
 var flask := ActionButton.new()
 var balloon := ActionButton.new()
 var balloon_time := 0.0
+# Where the keeper stands across the screen, even when his name is above the picture.
+var tail := -1.0
 var dialog := Button.new()
 # Who speaks, the words, the page, how many pages and what the next press does.
 var speech: Array = []
@@ -811,6 +813,7 @@ func sync(area: int, point: Vector3, yaw: float, camera: Camera3D, npc: Vector3,
 		wanted = waiting
 		marker.queue_redraw()
 	_pin(marker, npc, area == World.VILLAGE and point.distance_to(npc) < 11, camera)
+	tail = camera.unproject_position(npc).x if area == World.VILLAGE else -1.0
 	_pin(sign_post, stall + Vector3.UP * 1.95, stall != Vector3.INF and point.distance_to(stall) < 7, camera)
 	if marker.visible and sign_post.visible and marker.get_rect().intersects(sign_post.get_rect()):
 		sign_post.hide()
@@ -857,8 +860,8 @@ func _draw_speech() -> void:
 	var height := 17 if compact else 21
 	var wide := bold.get_string_size(speech[0], HORIZONTAL_ALIGNMENT_LEFT, -1, height).x + 36
 	var plate := Rect2(pad - 6, 16, wide, 34 if compact else 40)
-	if marker.visible:
-		var x := clampf(marker.get_rect().get_center().x - dialog.position.x, 40, paper.size.x - 40)
+	if tail >= 0.0:
+		var x := clampf(tail - dialog.position.x, 40, paper.size.x - 40)
 		if x < plate.end.x + 18:
 			plate.position.x = x + 22
 		dialog.draw_colored_polygon(PackedVector2Array([Vector2(x - 16, 37), Vector2(x, 8), Vector2(x + 16, 37)]), SHEET)

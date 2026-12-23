@@ -105,10 +105,11 @@ func _spine(t: float, size: float) -> Array[Transform3D]:
 	return frames
 
 func display(t: float) -> void:
-	visible = t > 5.35 and t < 9.56
+	# He is called by name first.
+	visible = t > 6.2 and t < 9.56
 	if not visible:
 		return
-	var reveal := smoothstep(5.35, 6.12, t) * (1.0 - smoothstep(8.6, 9.3, t))
+	var reveal := smoothstep(6.2, 6.9, t) * (1.0 - smoothstep(8.6, 9.3, t))
 	var size := maxf(0.001, reveal)
 	var frames := _spine(t, size)
 	var roar := 0.1 + 0.05*sin(t*5.0) + 0.42*smoothstep(7.5, 7.8, t)

@@ -2,6 +2,7 @@ extends Node3D
 
 # One skinned character. Residents and bandits share the skeleton and cloth shader.
 const TOWN := preload("res://assets/townsfolk/townsfolk.glb")
+const Face := preload("res://scripts/face.gd")
 const CLOTH := preload("res://shaders/townsfolk.gdshader")
 # Ground covered by one Walk loop, as authored in art/motions.py.
 const STRIDE := 0.8
@@ -15,6 +16,7 @@ var body: MeshInstance3D
 var fabric := ShaderMaterial.new()
 var clip := ""
 var breeze := 0.0
+var face: Face
 
 func _ready() -> void:
 	var model := cast.instantiate()
@@ -33,6 +35,8 @@ func _ready() -> void:
 	for title in animator.get_animation_list():
 		if title.get_slice("_", 1) in LOOPS:
 			animator.get_animation(title).loop_mode = Animation.LOOP_LINEAR
+	face = Face.new(model.find_children("*", "Skeleton3D")[0], person)
+	animator.mixer_applied.connect(face.show)
 	animate(0.0, 0.0)
 
 func act(next: String, blend := 0.2) -> void:
@@ -43,6 +47,7 @@ func act(next: String, blend := 0.2) -> void:
 func blow(delta: float) -> void:
 	breeze += delta * 4.2
 	fabric.set_shader_parameter("phase", breeze)
+	face.live(delta, clip)
 
 func animate(delta: float, distance: float) -> void:
 	blow(delta)

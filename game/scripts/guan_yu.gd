@@ -22,6 +22,7 @@ const SWINGS := {
 const STAGGER := 0.3
 const TRAIL_LIFETIME := 0.145
 const Figure = preload("res://scripts/figure.gd")
+const Face = preload("res://scripts/face.gd")
 const PATTERN := preload("res://assets/townsfolk/townsfolk_TownPatterns.png")
 const CLOAK_SHADER := preload("res://shaders/cloak.gdshader")
 # Rest positions of the cloak hem: right corner, middle, left corner.
@@ -42,6 +43,10 @@ const CLOTH_DRAG := 4.6
 @onready var cape := skeleton.find_bone("cape")
 @onready var cloak: MeshInstance3D = skeleton.get_node_or_null("Cloak")
 
+var face: Face
+# Set by the film: the shape of his mouth, and whether he stares without blinking.
+var voice := Face.QUIET
+var stare := false
 var action: StringName = &""
 var queued := 0
 # Skill asked for during a cut, released at the next handoff.
@@ -67,6 +72,8 @@ func _ready() -> void:
 	animator.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	for clip: StringName in LOOPS:
 		animator.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+	face = Face.new(skeleton, "GuanYu" if cloak else "ZhangFei")
+	animator.mixer_applied.connect(face.show)
 	animator.play(&"Idle")
 	animator.advance(0.0)
 	trail_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -191,6 +198,8 @@ func animate(delta: float, distance: float, running: bool, guarding: bool) -> vo
 	if hold == 0.0:
 		_pose(delta, distance, running, guarding)
 	_blow_cloak(minf(delta, 1.0 / 30.0))
+	face.live(delta, action if action != &"" else animator.current_animation, voice, stare)
+	face.show()
 
 # Three damped weights trail behind the hem in world space, so running, turning
 # and every swing drag the cloth. The shader adds the travelling ripples.

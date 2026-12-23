@@ -19,7 +19,11 @@ joint('pelvis','root',(0,.418,0))
 joint('spine','pelvis',(0,.486,0))
 joint('neck','spine',(0,.798,0))
 joint('head','neck',(0,.887,0))
-joint('beard','head',(0,.855,.193))
+# The face. The mouth hangs from the upper lip and opens by its height; the lip bone makes it round or wide.
+joint('jaw','head',(0,.855,.06))
+joint('beard','jaw',(0,.855,.193))
+joint('lip','head',(0,.849,.215))
+joint('mouth','lip',(0,.849,.215))
 joint('skirt','pelvis',(0,.449,0))
 joint('sash','pelvis',(.145,.445,.176))
 joint('scarf','head',(0,1.091,-.236))
@@ -29,6 +33,8 @@ joint('edge','pole',(1.156,.847,.346))
 joint('heel','pole',(.636,.5522,.346))
 for side, s in [('L',1),('R',-1)]:
     joint('eye.'+side,'head',(.086*s,.976,.205))
+    joint('pupil.'+side,'eye.'+side,(.098*s,.962,.2))
+    joint('brow.'+side,'head',(.09*s,1.02,.21))
     joint('arm.'+side,'spine',(.285*s,.788,.006))
     joint('forearm.'+side,'arm.'+side,(.389*s,.596,.025))
     joint('hand.'+side,'pole',(.466*s,.426,.032))
@@ -44,6 +50,10 @@ def rotation(yaw=0, pitch=0, roll=0):
 
 def frame(origin, yaw=0, pitch=0, roll=0, offset=(0,0,0)):
     return Matrix.Translation(origin + vec(offset)) @ rotation(yaw,pitch,roll) @ Matrix.Translation(-origin)
+
+
+def squash(origin, tall):
+    return Matrix.Translation(origin) @ Matrix.Diagonal((1,tall,1,1)) @ Matrix.Translation(-origin)
 
 
 def reach(a,b,at,end,uniform=False):
@@ -67,6 +77,8 @@ BLADE_LIMITS = ((-.677,0,0),(.27,-.092,0),(.27,.092,0),(.636,-.079,0),(.884,-.08
                 (1.032,-.06,0),(1.072,-.024,0),(1.102,.024,0),(1.156,.216,0),(.798,.18,0))
 HOME = (34,.647,-9,0,0,6,.036)
 READY = (18,.514,-17,6,-.045,-4,.022)
+# How far mouth and eyes stand open when the face rests. Guan Yu keeps both shut; game/scripts/face.gd moves them.
+CALM = {'mouth':.04, 'eye':.03}
 # Where the right hand goes when it lets go of the shaft: frame, how far it has let go, a point in front of the chest.
 FREE = {}
 CUTS = ('Attack','ReturnSlash','Cleave','Skill','Roar')
@@ -212,6 +224,7 @@ def pose(action, tick):
     result = {
         'root':Matrix.Identity(4), 'pelvis':pelvis,'spine':spine,'neck':neck,'head':head,
         'pole':pole, 'edge':pole,'heel':pole,
+        'jaw':head,'lip':head,'mouth':head @ squash(REST['mouth'],CALM['mouth']),
         'beard':head @ frame(REST['beard'],0,3*sin(phase-.8)+.23*lean,3*breath),
         'sash':pelvis @ frame(REST['sash'],5*breath,-5-gait*9+6*sin(phase-1.05),-.17*yaw),
         'skirt':pelvis @ frame(REST['skirt'],-.1*yaw,2*gait*breath,2*gait*cos(phase)),
@@ -228,9 +241,8 @@ def pose(action, tick):
         wrap('sash',-40,.6)
     for s, side in [(1,'L'),(-1,'R')]:
         eye = 'eye.'+side
-        blink = (action=='Idle' and 54<=tick<=57) or (action=='Defeat' and 17<tick<58) or (action=='Hit' and tick<8)
-        eye_scale = Matrix.Diagonal((1.,.55 if blink else 1.,1.,1.))
-        result[eye] = head @ Matrix.Translation(REST[eye]) @ eye_scale @ Matrix.Translation(-REST[eye])
+        result[eye] = result['pupil.'+side] = head @ Matrix.Translation((0,0,-.012 if CALM['eye'] < .5 else 0)) @ squash(REST[eye],CALM['eye'])
+        result['brow.'+side] = head
         a, e, hand = ['%s.%s' % (part,side) for part in ('arm','forearm','hand')]
         socket = REST['pole'] + vec((s*.202,0,0))
         result[hand] = pole @ Matrix.Translation(socket-REST[hand])

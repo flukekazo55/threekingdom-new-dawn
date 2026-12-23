@@ -447,8 +447,8 @@ def zhang():
             p.grid(turnings,GOLD,lambda q,side=side:p.arm_weight(side,q),FRET,closed=False,flutter=.2,metal=.3)
     # Warm, sure of himself: dark eyes, heavy brows, a grin under the whiskers.
     p.head('4a2a16','3a2212',.95,1.75,open_mouth=True,eye=.96,narrow=.12,nose=1.1)
-    p.line([(-.031,.858),(0,.8505),(.031,.858)],[.003,.0058,.003],rgb('fffaf0'),off=.0055)
-    lock = lambda path,r,k=1.:p.tube(path,r,lambda j,i,q:mane*k*(1-ease(0,3.4,j))+tip*ease(0,3.4,j),'head',7,8,cell=HAIR,flat=.62)
+    p.line([(-.031,.858),(0,.8505),(.031,.858)],[.003,.0058,.003],rgb('fffaf0'),'mouth',off=.0055)
+    lock = lambda path,r,k=1.,bone='head':p.tube(path,r,lambda j,i,q:mane*k*(1-ease(0,3.4,j))+tip*ease(0,3.4,j),bone,7,8,cell=HAIR,flat=.62)
     def tuft(a, y, long, r, rise, swirl=0., k=1.):
         """One thick pointed lock, rooted under the surface and curling at its tip."""
         root = p.scalp(a,y,-.012)
@@ -473,11 +473,12 @@ def zhang():
             q = p.scalp(a,max(.8,y),0)
             ring.append(vec((q.x*(1-.22*ease(.5,1,v)),y,q.z-.05*ease(.6,1,v)))+vec((sin(a),0,cos(a)))*(.05*full-.004))
         rows.append(ring)
-    p.grid(rows,lambda j,i,q:mane*(.95+.12*(i%2)),'head',HAIR,closed=False)
+    chin = lambda q:{'jaw':ease(.95,.85,q.y),'head':1-ease(.95,.85,q.y)}
+    p.grid(rows,lambda j,i,q:mane*(.95+.12*(i%2)),chin,HAIR,closed=False)
     for x,y,z,dx,dy,r in [(0,.735,.185,0,-.135,.05),(-.06,.745,.18,-.02,-.115,.046),(.06,.745,.18,.02,-.115,.046),(-.115,.77,.15,-.05,-.1,.044),(.115,.77,.15,.05,-.1,.044),
             (-.165,.81,.1,-.075,-.075,.042),(.165,.81,.1,.075,-.075,.042),(-.03,.785,.205,-.012,-.1,.036),(.034,.785,.205,.016,-.095,.036),
             (-.195,.865,.06,-.085,-.045,.04),(.195,.865,.06,.085,-.045,.04),(-.095,.815,.185,-.035,-.085,.034),(.095,.815,.185,.035,-.085,.034)]:
-        lock([(x,y,z),(x+dx*.35,y+dy*.4,z+.018),(x+dx*.8,y+dy*.75,z+.012),(x+dx*1.25,y+dy,z-.004)],[r*.9,r,r*.6,0])
+        lock([(x,y,z),(x+dx*.35,y+dy*.4,z+.018),(x+dx*.8,y+dy*.75,z+.012),(x+dx*1.25,y+dy,z-.004)],[r*.9,r,r*.6,0],1.,chin)
     for s in (-1,1):
         lock([p.face(s*.004,.886,.008),p.face(s*.045,.884,.024),p.face(s*.1,.872,.03),vec((s*.17,.878,.2)),vec((s*.235,.9,.165))],[.008,.018,.016,.01,0])
         lock([p.face(s*.012,.88,.008),p.face(s*.05,.868,.02),p.face(s*.092,.846,.03),vec((s*.15,.835,.2))],[.006,.013,.011,0],.9)

@@ -286,7 +286,7 @@ def zhang(mood):
 
     def keep(v):
         bone = names[max(v.groups, key=lambda g: g.weight).group]
-        return v.index not in gone and (bone in ('head', 'beard', 'scarf') or not mood and bone[:4] == 'eye.')
+        return v.index not in gone and (bone in ('head', 'beard', 'scarf', 'jaw', 'lip', 'mouth', 'brow.L', 'brow.R') or not mood and bone[:4] in ('eye.', 'pupi'))
     # His face sits higher than Guan Yu's, for whom the moods are drawn.
     carve(source, keep, lambda p: Vector((p.x, p.y, p.z - 1.05)) * 2.75)
 
@@ -309,7 +309,7 @@ def general(mood):
         if v.index in gone or not v.groups:
             return False
         bone = names[max(v.groups, key=lambda g: g.weight).group]
-        return bone in ('head', 'beard', 'eye.L', 'eye.R')
+        return bone in ('head', 'beard', 'lip', 'brow.L', 'brow.R')
 
     def move(p):
         z = p.z

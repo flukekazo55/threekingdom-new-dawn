@@ -11,7 +11,7 @@ import numpy as np
 from mathutils import Matrix, Vector as vec
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from motions import bend, frame, reach, step
+from motions import bend, frame, reach, squash, step
 
 TO_BLENDER = Matrix.Rotation(pi/2, 4, 'X')
 PLAIN, WEAVE, CLOUD, STRAW, HAIR, SCALE, CHECK, WOOD = range(8)
@@ -20,8 +20,14 @@ DETAIL = .64
 REST = {'root': vec((0,0,0)), 'pelvis': vec((0,.418,0)), 'spine': vec((0,.486,0)),
         'head': vec((0,.79,0)), 'hair': vec((0,1.1,-.12))}
 PARENTS = {'pelvis':'root', 'spine':'pelvis', 'head':'spine', 'hair':'head'}
+# The face. The mouth hangs from the upper lip and opens by its height; the lip bone makes it round or wide.
+for name, parent, at in [('jaw','head',(0,.85,.05)), ('lip','head',(0,.857,.19)), ('mouth','lip',(0,.857,.19))]:
+    REST[name], PARENTS[name] = vec(at), parent
+# Everybody else keeps the mouth shut at rest.
+SMILERS = set()
+SHUT = .04
 for side, s in [('L',1),('R',-1)]:
-    for name, parent, at in [('eye','head',(.092*s,.944,.19)), ('arm','spine',(.185*s,.728,0)),
+    for name, parent, at in [('eye','head',(.092*s,.944,.19)), ('pupil','eye',(.089*s,.94,.195)), ('brow','head',(.1*s,1.026,.18)), ('arm','spine',(.185*s,.728,0)),
                              ('forearm','arm',(.282*s,.59,.012)), ('hand','forearm',(.35*s,.436,.03)),
                              ('thigh','pelvis',(.1*s,.39,0)), ('shin','thigh',(.112*s,.226,.015)),
                              ('foot','shin',(.118*s,.067,0))]:
@@ -331,7 +337,7 @@ class Person:
                   color,bone,n)
 
     def head(self, iris='6b3f24', brow='2a1a18', brow_tilt=0., brow_size=1., lash=False, smile=1., open_mouth=False,
-             eye=1., nose=1., narrow=0.):
+             eye=1., nose=1., narrow=0., out=0.):
         rows = curve(self.skull, 16)
         rings = [[self.scalp(tau*i/24+pi,r[0]) for i in range(24)] for r in rows]
         self.grid(rings, self.skin, 'head')
@@ -344,11 +350,11 @@ class Person:
             b = 'eye.'+side
             h = .05*eye*(1-narrow)
             self.patch(x,y,.038*eye,h,rgb('fffdf6'),b,.0015,.002)
-            self.patch(x-s*.003,y-.002,.03*eye,h*.86,rgb(iris)*.5,b,.004,.0015)
-            self.patch(x-s*.003,y-.013*eye,.024*eye,h*.52,rgb(iris)*1.7,b,.0058,.001,12)
-            self.patch(x-s*.003,y+.002,.016*eye,h*.5,ink,b,.0072,.001,12)
-            self.patch(x-s*.003+.01,y+.019*eye*(1-narrow),.0095*eye,.012*eye,rgb('ffffff'),b,.0095,.001,10)
-            self.patch(x-s*.003-.009,y-.021*eye*(1-narrow),.005*eye,.006*eye,rgb('ffffff'),b,.009,.001,8)
+            self.patch(x-s*.003,y-.002,.03*eye,h*.86,rgb(iris)*.5,'pupil.'+side,.004,.0015)
+            self.patch(x-s*.003,y-.013*eye,.024*eye,h*.52,rgb(iris)*1.7,'pupil.'+side,.0058,.001,12)
+            self.patch(x-s*.003,y+.002,.016*eye,h*.5,ink,'pupil.'+side,.0072,.001,12)
+            self.patch(x-s*.003+.01,y+.019*eye*(1-narrow),.0095*eye,.012*eye,rgb('ffffff'),'pupil.'+side,.0095,.001,10)
+            self.patch(x-s*.003-.009,y-.021*eye*(1-narrow),.005*eye,.006*eye,rgb('ffffff'),'pupil.'+side,.009,.001,8)
             # Upper lid is the single strong stroke that frames each eye.
             lid = [(x-s*.041*eye,y+h*.42),(x-s*.026*eye,y+h*.88),(x,y+h*1.07),(x+s*.027*eye,y+h*.87),
                    (x+s*.044*eye,y+h*.36)]
@@ -357,25 +363,28 @@ class Person:
             self.line(lid,[.002,.0055,.007,.0075,.005]+([.001] if lash else []),ink,b,.005)
             t = brow_tilt
             self.line([(x-s*.036,y+.069-t*.018),(x-s*.012,y+.084-t*.006),(x+s*.02,y+.085+t*.008),(x+s*.045,y+.071+t*.014)],
-                      [.003*brow_size,.0105*brow_size,.0095*brow_size,.001],rgb(brow),'head',.004)
+                      [.003*brow_size,.0105*brow_size,.0095*brow_size,.001],rgb(brow),'brow.'+side,.004)
             self.patch(s*.139,.873,.03,.018,self.blush,'head',.0015,.001,12)
             # Ear with a softly folded shell.
             w,d,z = self.level(.94)
             self.oval((s*(w+.012),.937,z-.004),(.025,.045,.032),self.skin,'head',12,7)
             self.oval((s*(w+.026),.94,z+.004),(.013,.026,.018),self.blush,'head',8,5)
         self.oval(self.face(0,.905,.006),(.019*nose,.015*nose,.017*nose),self.skin*.97+self.blush*.03,'head',10,6)
+        # One mouth for all: dark inside, teeth above, tongue below, hung from the line of the upper lip.
+        y = .851 if open_mouth else .853
         if open_mouth:
-            y = .851
-            top = [(-.036,y+.012),(0,y+.004),(.036,y+.012)]
-            outline = curve(top+[(.026,y-.012),(0,y-.024),(-.026,y-.012),(-.036,y+.012)],17)[:-1]
-            points = [self.face(0,y-.006,.004)]+[self.face(px,py,.0035) for px,py in outline]
-            self.add(points,[(0,1+i,1+(i+1)%16) for i in range(16)],rgb('6a1f22'),'head')
-            self.patch(0,y-.014,.017,.0075,rgb('ff8a7a'),'head',.0055,.001,10)
-            self.line([(-.04,y+.014),(-.02,y+.006),(0,y+.004),(.02,y+.006),(.04,y+.014)],[.001,.003,.0035,.003,.001],self.lips*.6)
+            SMILERS.add(self.name)
+            edge = [(-.04,y+.014),(-.02,y+.006),(0,y+.004),(.02,y+.006),(.04,y+.014)]
+            self.line(edge,[.001,.003,.0035,.003,.001],self.lips*.6,'lip',.003+out)
         else:
-            y = .853
-            self.line([(-.032,y+.008*smile),(-.014,y-.001*smile),(0,y-.0035*smile),(.014,y-.001*smile),(.032,y+.008*smile)],
-                      [.001,.0036,.0042,.0036,.001],self.lips*.62)
+            edge = [(-.032,y+.008*smile),(-.014,y-.001*smile),(0,y-.0035*smile),(.014,y-.001*smile),(.032,y+.008*smile)]
+            self.line(edge,[.001,.0036,.0042,.0036,.001],self.lips*.62,'lip',.003+out)
+        upper = curve(edge,11)
+        def inside(k, wide, off):
+            """A row across the open mouth: k runs from the upper lip to the lower."""
+            return [self.face(x*wide,q-.03*k*max(0,1-(x/.041)**2)**.5,off+out) for x,q in upper]
+        for color,rows,wide,off in [(rgb('6a1f22'),(0,.35,.7,1),.9,.0035),(rgb('fffaf0'),(.05,.26),.74,.0048),(rgb('ff8a7a'),(.6,.78,.95),.5,.0052)]:
+            self.grid([inside(k,wide,off) for k in rows],color,'mouth',closed=False)
 
     def cap(self, color, limit, off=.02, cell=HAIR, n=24, count=8, top=1.182, **kw):
         """Hair or cloth fitted over the skull, with a rolled edge at limit(angle)."""
@@ -561,6 +570,12 @@ def bake(rig, clips):
         previous = {}
         for t in range(length+1):
             transforms = pose(t/length)
+            head = transforms['head']
+            for part in ('jaw','lip','brow.L','brow.R'):
+                transforms[part] = head
+            transforms['mouth'] = head if name.split('_')[0] in SMILERS else head @ squash(REST['mouth'],SHUT)
+            for side in 'LR':
+                transforms['pupil.'+side] = transforms['eye.'+side]
             for bone in rig.pose.bones:
                 key = bone.name
                 delta = transforms[key]

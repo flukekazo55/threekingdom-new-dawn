@@ -515,6 +515,11 @@ func interact() -> void:
 	page += 1
 	last_line = script_lines[page].replace("%s", Heroes.CAST[hud.who].name)
 	hud.show_line(speaker, last_line, page, script_lines.size())
+	world.keeper.face.say(last_line)
+	_film_talk()
+	stage.make_current()
+	# From close by he would stand in front of the lens.
+	player.hide()
 	battle.sound.play("page")
 
 # The last page was read. Leaving early with Esc settles nothing.
@@ -533,10 +538,13 @@ func _finish_dialog() -> void:
 
 func _end_dialog() -> void:
 	visual.reset_pose()
+	player.show()
 	page = -1
 	hud.show_line("", "", -1, 0)
 	if world.keeper:
 		world.keeper.talking = false
+		world.keeper.face.hush()
+		camera.make_current()
 	if battle.parley:
 		last_line = ""
 		camera.make_current()
@@ -558,6 +566,8 @@ func _on_met() -> void:
 	last_line = THREAT[0]
 	hud.show_line(speaker, last_line, 0, 1, "เริ่มสู้")
 	battle.boss.idle = "Storm"
+	battle.boss.figure.face.say(last_line)
+	player.hide()
 	battle.sound.play("roar")
 	for i in 4:
 		battle.seal(battle.boss.position + Vector3(2.1 * (1 if i % 2 else -1), 0, 1.0 - 2.0 * (i / 2)), 0.9 + 0.35 * i, [])
@@ -565,10 +575,17 @@ func _on_met() -> void:
 	stage.make_current()
 
 func _film_boss() -> void:
-	var u := smoothstep(0.0, THREAT_TIME, threat)
+	var u := smoothstep(0.0, THREAT_TIME * 0.5, threat)
 	var foot := battle.boss.position
-	stage.position = foot + Vector3(-1.5 + 1.1 * u, 0.75 + 0.35 * u, 4.3 - 0.9 * u)
-	stage.look_at(foot + Vector3(0, 1.12, 0))
+	stage.position = foot + Vector3(-1.1 + 0.8 * u, 0.9 + 0.35 * u, 3.4 - 1.75 * u)
+	stage.look_at(foot + Vector3(0, 1.12 - 0.04 * u, 0))
+
+# Over the hero's shoulder, on the side where the keeper's brush does not hide his mouth.
+func _film_talk() -> void:
+	var toward := (world.guest - World.KEEPER) * Vector3(1, 0, 1)
+	toward = toward.normalized() if toward.length() > 0.1 else Vector3.BACK
+	stage.position = World.KEEPER + toward * 1.3 + Vector3.UP.cross(toward) * 0.42 + Vector3.UP * 1.0
+	stage.look_at(World.KEEPER + Vector3.UP * 0.82)
 
 func open_menu(title: String) -> void:
 	battle.sound.play("click")
@@ -917,6 +934,6 @@ func _follow() -> void:
 	var jolt := 0.0 if steady else battle.shake * 0.035
 	camera.h_offset = jolt * sin(battle.shake * 41.0)
 	camera.v_offset = jolt * cos(battle.shake * 53.0)
-	hud.sync(world.area, player.position, rig.rotation.y, camera, World.KEEPER + Vector3.UP * 1.56, world.stall_near(player.position), offer(), goal())
+	hud.sync(world.area, player.position, rig.rotation.y, stage if page >= 0 else camera, World.KEEPER + Vector3.UP * 1.56, world.stall_near(player.position), offer(), goal())
 	hud.show_battle(battle, camera)
 	hud.track_hero(camera.unproject_position(player.position + Vector3.UP * 1.62), visual.action)

@@ -46,7 +46,7 @@ func _touch(index: int, point: Vector2, pressed: bool) -> void:
 func _check_dragon(dragon: Node3D) -> void:
 	var bones: Skeleton3D = dragon.skeleton
 	var worst := 0.0
-	for t: float in [6.3, 7.0, 7.9, 8.4]:
+	for t: float in [6.95, 7.4, 7.9, 8.4]:
 		dragon.display(t)
 		for i in range(1, 41):
 			var a := bones.get_bone_pose(bones.find_bone("spine_%02d" % (i-1))).origin
@@ -360,6 +360,7 @@ func _run() -> void:
 	_press(&"swing")
 	_check(hero.action == &"Attack", "Input after cutscene")
 	await _frames(120)
+	await _check_faces()
 	await _check_cloak()
 	await _check_zhang_fei()
 	print("Guan Yu: %d checks, %d failures" % [count,failures])
@@ -447,6 +448,75 @@ func _check_zhang_fei() -> void:
 	game._load({"hero": 99.0})
 	_check(hud.who == Heroes.ZHANG_FEI, "An unknown general falls back to one that exists")
 
+# Height of the opening, as the skin sees it.
+func _gap(face: Hero.Face) -> float:
+	return face.bones.get_bone_pose_scale(face.ids["mouth"]).y
+
+func _check_faces() -> void:
+	var Face := Hero.Face
+	# Lips meet on the M of "ma", then open on its vowel.
+	var beats := Face.read("มา")
+	_check(beats[1].y == 0.0 and beats[2].y > 0.7 and beats[-1].y == 0.0, "The mouth follows the letters: %s" % [beats])
+	_check(Face.read("โม")[1].y == 0.0 and is_equal_approx(Face.read("มังกร", 1.2)[-1].x, 1.2), "Leading vowels and a given length")
+	_check(Face.read("").size() == 2 and Face.shape_at(Face.read(""), 9.0) == Face.REST, "An empty line leaves the mouth at rest")
+	var keeper := game.world.keeper.face
+	var home := game.player.position
+	game.player.position = game.World.KEEPER + Vector3(1.2, 0, 0.9)
+	game.interact()
+	var least := INF
+	var most := 0.0
+	var ticks := 0
+	while keeper.speaking() and ticks < 400:
+		await _frames(1)
+		ticks += 1
+		least = minf(least, _gap(keeper))
+		most = maxf(most, _gap(keeper))
+	_check(ticks > 60 and ticks < 400 and least < 0.15 and most > 1.0, "His mouth works for the whole line: %d ticks, %.2f to %.2f" % [ticks, least, most])
+	await _frames(40)
+	_check(_gap(keeper) < 0.1, "It rests when the line is over")
+	game._end_dialog()
+	game.player.position = home
+	# He blinks, and not like a clock.
+	var blinks: Array[int] = []
+	var shut := false
+	for i in 1500:
+		keeper.live(1.0 / 60.0, "Idle")
+		if keeper.blink < 0.3 and not shut:
+			blinks.append(i)
+		shut = keeper.blink < 0.3
+	var gaps := range(1, blinks.size()).map(func(i: int) -> int: return blinks[i] - blinks[i - 1])
+	_check(gaps.size() > 3 and gaps.max() - gaps.min() > 20, "Irregular blinks: %s" % [gaps])
+	# Holding one pose must not add up on the face.
+	hero.reset_pose()
+	Input.action_press("guard")
+	_press(&"guard")
+	await _frames(60)
+	var jaw := hero.skeleton.get_bone_pose_position(hero.face.ids["jaw"])
+	await _frames(200)
+	_check(hero.action == &"Guard" and hero.skeleton.get_bone_pose_position(hero.face.ids["jaw"]).distance_to(jaw) < 0.001, "A long guard leaves the face in place")
+	Input.action_release("guard")
+	await _frames(60)
+	# Both generals call out the move, in the whole film and in the short one of a fight.
+	for who in Heroes.CAST.size():
+		for brief: bool in [false, true]:
+			game._open_film(game.World.FIELD if brief else game.World.VILLAGE, brief, who)
+			var film := game.film
+			film.set_process(false)
+			var call: Vector2 = film.CALL[who]
+			var heard := [INF, 0.0]
+			var lids := INF
+			var named := false
+			while film.elapsed < call.y + 0.8 and not film.done:
+				film._process(1.0 / 60.0)
+				if film.elapsed > call.x + 0.05 and film.elapsed < call.y - 0.05:
+					heard = [minf(heard[0], _gap(film.hero.face)), maxf(heard[1], _gap(film.hero.face))]
+					lids = minf(lids, film.hero.skeleton.get_bone_pose_scale(film.hero.face.ids["eye.L"]).y)
+					named = named or film.title.visible and film.title.text == Heroes.CAST[who].ultimate
+			_check(named and heard[0] < 0.5 and heard[1] > 1.0, "%s says the name: %s" % [Heroes.CAST[who].name, heard])
+			_check(lids > 0.6 and not film.title.visible, "Eyes open while he calls, then the name leaves: %.2f" % lids)
+			game._close_film()
+			await _frames(2)
+
 func _check_residents() -> void:
 	var world := game.world
 	var crowd := world.street.people
@@ -487,9 +557,11 @@ func _check_residents() -> void:
 	game.interact()
 	await _frames(60)
 	_check(world.keeper.clip == "Talk", "Keeper talks during dialogue")
+	_check(not game.player.visible and game.stage.current and game.hud.tail > 0 and game.hud.tail < game.hud.size.x, "The camera comes to his face and the balloon points at him")
 	_check(world.keeper.basis.z.angle_to(Vector3(1.2, 0, 0.9)) < 0.1, "Keeper faces the player")
 	game._end_dialog()
 	await _frames(60)
+	_check(game.player.visible and game.camera.current and not world.keeper.face.speaking(), "The view and his mouth come to rest")
 	_check(world.keeper.clip == "Idle" and absf(world.keeper.rotation.y - world.KEEPER_YAW) < 0.05, "Keeper returns to the ledger")
 	game.player.position = home
 	game.open_menu("หยุดเกม")

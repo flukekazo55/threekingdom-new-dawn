@@ -22,8 +22,13 @@ big = lambda p:CHIN+(vec(p)-CHIN)*GROW+vec((0,.015,0))
 BUTT, ROOT, HORN = -.8, .74, (1.5,.1)
 REST = motions.REST
 REST['head'], REST['beard'], REST['scarf'] = big((0,.8,0)), big((0,.83,.14)), big((0,1.25,-.02))
+REST['jaw'], REST['lip'], REST['mouth'] = big((0,.83,.05)), big((0,.897,.2)), big((0,.897,.2))
+# He glares and grins at rest.
+motions.CALM.update(mouth=1.,eye=1.)
 for side,s in [('L',1),('R',-1)]:
     REST['eye.'+side] = big((.083*s,.981,.18))
+    REST['pupil.'+side] = big((.076*s,.978,.19))
+    REST['brow.'+side] = big((.09*s,1.03,.19))
     REST['arm.'+side] = vec((.246*s,.752,.004))
     REST['forearm.'+side] = vec((.368*s,.585,.024))
 REST['edge'] = REST['pole']+vec((*HORN,0))
@@ -102,9 +107,9 @@ def head(p):
         flip = lambda pts:[(s*x,y) for x,y in pts]
         # Small glaring eyes: the lid is cut off straight by the brow.
         shape(p,flip([(.036,.985),(.062,.998),(.092,1.013),(.117,1.02),(.13,1.004),(.127,.976),(.108,.953),(.083,.945),(.057,.951),(.04,.966)]),(s*.083,.981),rgb('fffdf8'),b,.002)
-        p.patch(s*.076,.978,.0225,.025,rgb('5b2a20'),b,.0055,.001,14)
-        p.patch(s*.076,.978,.0125,.0145,ink,b,.0072,.001,12)
-        p.patch(s*.076-.008,.988,.0062,.0066,rgb('ffffff'),b,.009,.001,8)
+        p.patch(s*.076,.978,.0225,.025,rgb('5b2a20'),'pupil.'+side,.0055,.001,14)
+        p.patch(s*.076,.978,.0125,.0145,ink,'pupil.'+side,.0072,.001,12)
+        p.patch(s*.076-.008,.988,.0062,.0066,rgb('ffffff'),'pupil.'+side,.009,.001,8)
         p.line(flip([(.033,.984),(.062,.999),(.092,1.014),(.119,1.022),(.133,1.004)]),[.003,.006,.0075,.007,.002],ink,b,.005)
         p.line(flip([(.133,1.004),(.129,.974),(.108,.951),(.083,.943),(.055,.95)]),[.002,.003,.003,.0028,.001],ink,b,.004)
         # Brows like dark wings, pressed onto the eyes and split at the ends.
@@ -112,7 +117,7 @@ def head(p):
         for path,r in [([q(.014,.978,.012),q(.05,1.001,.02),q(.098,1.032,.022),q(.142,1.075,.014),q(.168,1.128,.004)],[.01,.021,.027,.02,0]),
                        ([q(.09,1.03,.016),q(.122,1.066,.018),q(.138,1.124,.012)],[.016,.018,0]),
                        ([q(.11,1.03,.016),q(.15,1.046,.012),q(.184,1.082,.004)],[.016,.016,0])]:
-            p.tube(path,r,lambda j,i,v:DARK*(.8+.35*(i%2)),'head',9,9,flat=.55)
+            p.tube(path,r,lambda j,i,v:DARK*(.8+.35*(i%2)),'brow.'+side,9,9,flat=.55)
         p.line(flip([(.006,1.0),(.012,1.03)]),[.004,.001],fold,off=.002)
         p.line(flip([(.022,.965),(.03,.94),(.026,.925)]),[.001,.003,.001],fold,off=.001)
         # Moustache: two flat blades rising outwards.
@@ -125,11 +130,11 @@ def head(p):
         p.oval(p.face(s*.025,.927,.007),(.015,.014,.015),p.skin*.97,'head',10,6)
     # A roar: plain white rows of teeth above and below the tongue.
     lips = curve([(-.076,.898),(-.05,.894),(0,.888),(.05,.894),(.076,.898),(.07,.868),(.05,.845),(0,.838),(-.05,.845),(-.07,.868),(-.076,.898)],25)[:-1]
-    shape(p,[tuple(v) for v in lips],(0,.868),rgb('741a18'),'head',.003,.001)
-    p.line([*lips,lips[0]],[.0042]*25,rgb('6f2a1e'),off=.006,count=26,n=5)
-    p.patch(0,.861,.04,.013,rgb('e8695c'),off=.0062,dome=.002)
+    shape(p,[tuple(v) for v in lips],(0,.868),rgb('741a18'),'mouth',.003,.001)
+    p.line([*lips,lips[0]],[.0042]*25,rgb('6f2a1e'),'mouth',off=.006,count=26,n=5)
+    p.patch(0,.861,.04,.013,rgb('e8695c'),'mouth',off=.0062,dome=.002)
     def teeth(top, low):
-        p.grid([[p.face(x,y(x),.0085) for x in [(-1+i/6)*.066 for i in range(13)]] for y in (top,low)],rgb('fffdf6'),'head',closed=False)
+        p.grid([[p.face(x,y(x),.0085) for x in [(-1+i/6)*.066 for i in range(13)]] for y in (top,low)],rgb('fffdf6'),'mouth',closed=False)
     teeth(lambda x:.8855+1.5*x*x,lambda x:.8725+1.9*x*x)
     teeth(lambda x:.8545+2.4*x*x,lambda x:.8425+2.9*x*x)
     # Hair pulled up over the skull, petals standing along the hairline.
@@ -169,7 +174,10 @@ def head(p):
             o = vec((sin(a),0,cos(a)))
             leaf(p,c+o*.05*out+vec((0,y,0)),o*out+vec((0,up,0)),long,r,vec((0,out,0))+o*up,k,crown,lift=.35,flat=.5)
     # The beard climbs to the ears, leaves the mouth clear and hangs in broad petals.
-    hang = lambda q:{'head':1-.75*ease(.82,.7,q.y),'beard':.75*ease(.82,.7,q.y)}
+    def hang(q):
+        # It drops with the jaw round the mouth and stays on the cheeks beside the ears.
+        loose, chin = .75*ease(.82,.7,q.y), ease(.93,.85,q.y)
+        return {'beard':loose,'jaw':(1-loose)*chin,'head':(1-loose)*(1-chin)}
     rows = []
     for v in (0,.12,.35,.6,.85,1):
         ring = []
