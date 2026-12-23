@@ -30,11 +30,11 @@ const LINES := {
 const THREAT := ["ฟ้าครามสิ้นแล้ว  ฟ้าเหลืองจักรุ่งเรือง!"]
 const THREAT_TIME := 3.6
 const REWARD := [100, 100]
-# Sun angle, colour and strength, then the air of each area.
+# Sun angle, colour and strength, then the air of each area: how thick the haze gets and where it starts.
 const DAY := {"sun": Vector3(-38, 58, 0), "light": Color(1, 0.9, 0.72), "power": 1.25, "top": Color(0.36, 0.56, 0.86), "low": Color(0.95, 0.91, 0.84),
-	"ground": Color(0.78, 0.74, 0.62), "ambient": 0.74, "fog": Color(0.72, 0.86, 0.93), "haze": 0.0035}
+	"ground": Color(0.78, 0.74, 0.62), "ambient": 0.74, "fog": Color(0.72, 0.86, 0.93), "haze": 0.62, "clear": 8.0}
 const DUSK := {"sun": Vector3(-23, 64, 0), "light": Color(1, 0.74, 0.52), "power": 1.2, "top": Color(0.42, 0.36, 0.62), "low": Color(0.98, 0.76, 0.66),
-	"ground": Color(0.56, 0.44, 0.46), "ambient": 0.8, "fog": Color(0.86, 0.5, 0.4), "haze": 0.011}
+	"ground": Color(0.56, 0.44, 0.46), "ambient": 0.8, "fog": Color(0.86, 0.5, 0.4), "haze": 0.7, "clear": 2.0}
 const DUSK_SKY := {"zenith": Color("4a4f8c"), "horizon": Color("ffb27a"), "peaks": Color("7a4a62"), "cloud_lit": Color("ffcf9a"),
 	"cloud_shade": Color("a8637a"), "sun_glow": Color("ffa04a")}
 
@@ -348,6 +348,7 @@ func _mood(air: Dictionary) -> void:
 	env.ambient_light_energy = air.ambient
 	env.fog_light_color = air.fog
 	env.fog_density = air.haze
+	env.fog_depth_begin = air.clear
 	if air == DUSK:
 		for paint: String in DUSK_SKY:
 			world.sky.set_shader_parameter(paint, DUSK_SKY[paint])

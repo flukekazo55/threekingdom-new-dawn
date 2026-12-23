@@ -6,11 +6,17 @@ const PAINT := preload("res://shaders/scenery.gdshader")
 const NOISE := preload("res://assets/scenery/noise.png")
 const SURFACES := preload("res://assets/scenery/surfaces.png")
 const RELIEF := preload("res://assets/scenery/surfaces_normal.png")
-const FLAT := ["Grass", "Flower", "FarTree", "Pebble", "Slab0", "Slab1", "Slab2", "Slab3", "Reed", "Shrub", "Pagoda", "Rampart", "Pennant"]
+const FLAT := ["Grass", "Flower", "FarTree", "Pebble", "Slab0", "Slab1", "Slab2", "Slab3", "Reed", "Shrub", "Pagoda", "Rampart", "Pennant",
+	"Pine", "Bamboo", "Bush", "Grove", "Crag", "Cottage"]
 
-const PLANTS := ["Grass", "Flower", "Reed"]
+const PLANTS := ["Grass", "Flower", "Reed", "Bush"]
+
+# Thinned as well, though less, or the hills would go bare.
+const WOODS := ["FarTree", "Pine", "Bamboo", "Grove"]
 
 const PLOT := 9.0
+# Beyond the fences pieces stand further apart, so bigger batches keep the draw calls down.
+const WILD_PLOT := 30.0
 
 # The share of the plants that is drawn.
 static var plants := 1.0
@@ -36,27 +42,28 @@ static func paint(shader: Shader) -> ShaderMaterial:
 func put(piece: String, at: Vector3, yaw := 0.0, size := Vector3.ONE, tint := Color.WHITE) -> void:
 	placed.get_or_add(piece, []).append([Transform3D(Basis.from_euler(Vector3(0, deg_to_rad(yaw), 0)) * Basis.from_scale(size), at), tint])
 
-func build(parent: Node3D) -> void:
+func build(parent: Node3D, span := PLOT) -> void:
 	for piece: String in placed:
 		# Neighbours share a batch, so whatever is out of view is never drawn.
 		var plots := {}
 		for item: Array in placed[piece]:
-			plots.get_or_add(Vector2i((Vector2(item[0].origin.x, item[0].origin.z) / PLOT).floor()), []).append(item)
+			plots.get_or_add(Vector2i((Vector2(item[0].origin.x, item[0].origin.z) / span).floor()), []).append(item)
 		for plot: Vector2i in plots:
 			var node := batch(meshes[piece], plots[plot], skin)
-			if piece in FLAT:
+			if piece in FLAT or span == WILD_PLOT:
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			# Room for the wind.
 			node.extra_cull_margin = 0.4
 			parent.add_child(node)
-			if piece in PLANTS:
+			if piece in PLANTS or piece in WOODS:
 				node.add_to_group("plants")
+				node.set_meta("sparse", 0.5 if piece in WOODS else 1.0)
 				thin(node)
 	placed.clear()
 
 # Plants are placed in random order, so leaving out the last ones thins them evenly.
 static func thin(patch: MultiMeshInstance3D) -> void:
-	patch.multimesh.visible_instance_count = ceili(patch.multimesh.instance_count * plants)
+	patch.multimesh.visible_instance_count = ceili(patch.multimesh.instance_count * pow(plants, patch.get_meta("sparse")))
 
 # Every item is [transform, colour] or [transform, colour, custom data].
 static func batch(mesh: Mesh, items: Array, material: Material) -> MultiMeshInstance3D:

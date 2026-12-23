@@ -378,7 +378,7 @@ class Model:
         self.add(disc,np.repeat(-run[:1],k,0),np.zeros((k,2)),[tuple(range(k))],color*1.25,TILE)
 
     # --- plants -----------------------------------------------------------------
-    def foliage(self, blobs, count, size, low, high, weight, accent=None, share=0., core=True, spread=.16):
+    def foliage(self, blobs, count, size, low, high, weight, accent=None, share=0., core=(9,6), spread=.16):
         """Rounded canopy built from opaque leaves that share the shading of the crown."""
         blobs = [(np.asarray(c,float),np.asarray(r,float)) for c,r in blobs]
         area = np.array([r.prod()**(2/3) for _,r in blobs])
@@ -386,7 +386,7 @@ class Model:
         bottom, top = min(c[1]-r[1] for c,r in blobs), max(c[1]+r[1] for c,r in blobs)
         if core:
             for c,r in blobs:
-                self.ball(c,r*.84,low*.8,LEAF,9,6,mode=SWAY,weight=weight(c),ao=.6,jitter=.03)
+                self.ball(c,r*.84,low*.8,LEAF,*core,mode=SWAY,weight=weight(c),ao=.6,jitter=.03)
         pts,nor,col,ao,wei = [],[],[],[],[]
         for (c,r),w in zip(blobs,area):
             n = int(count*w/area.sum())

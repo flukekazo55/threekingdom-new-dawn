@@ -43,7 +43,11 @@ fog_light_color = Color(0.72, 0.86, 0.93, 1)
 adjustment_enabled = true
 adjustment_contrast = 1.04
 adjustment_saturation = 1.14
-fog_density = 0.0035
+fog_mode = 1
+fog_density = 0.62
+fog_depth_curve = 0.8
+fog_depth_begin = 16.0
+fog_depth_end = 95.0
 fog_sky_affect = 0.0
 
 [node name="Main" type="Node3D"]

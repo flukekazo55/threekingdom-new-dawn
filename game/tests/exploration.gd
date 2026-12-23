@@ -106,6 +106,22 @@ func _check_scenery() -> void:
 			if game.world.area != World.VILLAGE or Vector2((x - 7.4) / 4.25, (z - 1.0) / 3.4).length() > 1.0:
 				level = level and is_zero_approx(game.world.height(x, z))
 	_check(level, "Walkable ground is level")
+	var clear := true
+	for x in range(-20, 21, 2):
+		for z in range(-16, 17, 2):
+			clear = clear and is_zero_approx(game.world.woods(x, z))
+	var land: World = game.world
+	var gap := 0.0
+	for i in range(0, land.lines.size(), 7):
+		for j in range(0, land.lines.size(), 7):
+			gap = maxf(gap, absf(land.surface(land.lines[i], land.lines[j]) - land.height(land.lines[i], land.lines[j]) + 0.024))
+	_check(gap < 0.001, "Outdoor pieces stand on the land as drawn")
+	_check(clear, "No trees where the camera swings past the fences")
+	for side: int in World.ROADS[game.world.area]:
+		var smooth := true
+		for z in range(10, 60, 2):
+			smooth = smooth and absf(game.world.height(game.world.bend(side * z), side * z)) < 0.05 and is_zero_approx(game.world.woods(game.world.bend(side * z), side * z))
+		_check(smooth, "The road beyond the gate stays level and clear")
 	_check(game.world.height(3.2, 1.0) < 0.01 and game.world.height(3.3, -1.8) < 0.01, "The mound starts behind its fence")
 	var pieces := game.world.art.meshes
 	for piece: String in ["Lantern", "BannerTeal", "BannerBlue", "Noren", "StallBuns", "Camphor", "Willow", "Reed", "Grass", "BannerYellow", "CampGate"]:

@@ -22,6 +22,24 @@ const BOSS := Vector3(0, 0.02, -3.4)
 const FIRES := [Vector3(-5.4, 0, -4.6), Vector3(5.4, 0, -4.6), Vector3(-6.6, 0, 3.6), Vector3(6.6, 0, 3.6)]
 const PEACHES := [Vector3(-4.82, 0, 6.2), Vector3(-4.28, 0, -6.51)]
 
+# Sights outside the fences: piece, x, z, yaw, size.
+const LANDMARKS := [
+	[["Cottage", 8.5, -30, -28, 1.2], ["Cottage", 13.5, -35, 14, 1.1], ["Cottage", -7.5, -38, 24, 1.2],
+		["Cottage", 29, 3, -78, 1.2], ["Cottage", 33, -5, -60, 1.15], ["Cottage", -29, 9, 82, 1.2], ["Cottage", 11, 30, 200, 1.2], ["Cottage", 4, 35, 172, 1.1],
+		["Crag", -30, -52, 20, 1.3], ["Crag", -21, -60, 130, 1.0], ["Crag", 34, -56, 70, 1.4], ["Crag", 56, -14, 10, 1.4], ["Crag", 52, 24, 200, 1.1],
+		["Crag", -54, -16, 90, 1.4], ["Crag", -57, 14, 160, 1.1], ["Crag", -22, 56, 30, 1.4], ["Crag", 14, 62, 250, 1.2]],
+	[["CampGate", -3.7, -31, 0, 1.2], ["Palisade", -8.6, -31, 0, 1.3], ["Palisade", -10.6, -31, 180, 1.3], ["Palisade", 1.2, -31, 180, 1.3], ["Palisade", 3.2, -31, 0, 1.3],
+		["Tent", -9.5, -36, 30, 1.2], ["Tent", 2.5, -36, -30, 1.2], ["BannerYellow", -7.4, -29.5, 0, 1.6], ["BannerYellow", 0, -29.5, 0, 1.6],
+		["Rampart", 9.4, 31, 180, 1.4], ["Rampart", 14.1, 31, 180, 1.4], ["Rampart", -1.4, 31, 180, 1.4], ["Rampart", -6.1, 31, 180, 1.4],
+		["Cottage", -2, 38, 160, 1.3], ["Cottage", 14, 39, 200, 1.3], ["Cottage", 30, 7, -80, 1.2], ["Cottage", -31, -4, 80, 1.2],
+		["Crag", 30, -54, 20, 1.4], ["Crag", -36, -50, 130, 1.2], ["Crag", 56, 4, 70, 1.4], ["Crag", -56, -20, 90, 1.3], ["Crag", -52, 22, 10, 1.1], ["Crag", 34, 54, 40, 1.3]],
+	[["Tent", 24, -8, -60, 1.2], ["Tent", 27, 1, -90, 1.2], ["Tent", -24, 5, 100, 1.2], ["Tent", -27, -5, 80, 1.2], ["Tent", -9, -20, 30, 1.2], ["Tent", 8, -21, -20, 1.2],
+		["BannerYellow", 22, -4, -90, 1.7], ["BannerYellow", -22, 1, 90, 1.7], ["BannerYellow", -4.5, -19, 0, 1.7], ["BannerYellow", 4, -19, 0, 1.7],
+		["Cottage", 9, 36, 200, 1.2],
+		["Crag", -12, -46, 20, 1.5], ["Crag", 2, -54, 70, 1.8], ["Crag", 17, -47, 130, 1.4], ["Crag", 50, -22, 10, 1.4], ["Crag", 54, 16, 70, 1.6],
+		["Crag", -50, -18, 90, 1.5], ["Crag", -55, 12, 200, 1.7], ["Crag", -26, 54, 30, 1.4], ["Crag", 38, 50, 10, 1.3]],
+]
+
 var area := VILLAGE
 # The road north of the field stays barred until the bandits are gone.
 var barred := false
@@ -32,6 +50,10 @@ var street: Street
 var sky: ShaderMaterial
 var art := Scenery.new()
 var rng := RandomNumberGenerator.new()
+var copse := FastNoiseLite.new()
+# The drawn land: grid lines along both axes and the height at every crossing.
+var lines := PackedFloat32Array()
+var heights := PackedFloat32Array()
 var shades: Array = []
 var drifts: Array = []
 var flames: Array = []
@@ -44,6 +66,8 @@ func load_area(place: int) -> void:
 	keeper = null
 	street = null
 	rng.seed = [43, 127, 311][area]
+	copse.seed = rng.seed
+	copse.frequency = 0.045
 	_solid(Vector3(0, -0.25, 0), Vector3(28, 0.5, 20), false)
 	for side: int in [-1, 1]:
 		_solid(Vector3(side * 14.1, 1, 0), Vector3(0.2, 2, 20), false)
@@ -55,6 +79,8 @@ func load_area(place: int) -> void:
 		else:
 			_fence(Vector3(0, 0, side * GATE_Z * 1.1), 28, false)
 	_backdrop()
+	_wilds()
+	art.build(self, Scenery.WILD_PLOT)
 	_road()
 	for side: int in ROADS[area]:
 		_gate(side * GATE_Z, ROADS[area][side] == CAMP or area == CAMP)
@@ -102,7 +128,11 @@ func _solid(at: Vector3, size: Vector3, blocks_camera := true) -> void:
 # --- land ---------------------------------------------------------------------
 
 func bend(z: float) -> float:
-	return 0.49 * sin((z - 2) * 0.54)
+	return 0.49 * sin((z - 2) * 0.54) + stray(z)
+
+# Far outside the gates the road and its valley turn away behind a hill. The ground shader repeats this.
+func stray(z: float) -> float:
+	return 15.0 * signf(z) * smoothstep(17.0, 58.0, absf(z))
 
 # The walkable floor stays level. Only the garden mound and the land outside the fences rise.
 func height(x: float, z: float) -> float:
@@ -111,11 +141,29 @@ func height(x: float, z: float) -> float:
 		var r := Vector2((x - 7.4) / 4.25, (z - 1.0) / 3.4).length_squared()
 		mound = 0.95 * pow(maxf(0.0, 1.0 - r), 1.5)
 	var beyond := maxf(absf(x) - 14.8, absf(z) - 12.0)
-	var hills := smoothstep(0.0, 26.0, beyond) * smoothstep(3.0, 15.0, absf(x))
-	return mound + hills * (4.6 + 2.6 * sin(x * 0.13 + 1.0) * cos(z * 0.11) + 1.3 * sin(z * 0.23 + x * 0.09))
+	var hills := smoothstep(0.0, 26.0, beyond) * smoothstep(3.0, 15.0, absf(x - stray(z)))
+	return mound + hills * (4.6 + 2.6 * sin(x * 0.13 + 1.0) * cos(z * 0.11) + 1.3 * sin(z * 0.23 + x * 0.09) + 4.0 * smoothstep(20.0, 52.0, beyond))
+
+# Height of the land as drawn. Far out its triangles are metres wide and cut the corners off height().
+func surface(x: float, z: float) -> float:
+	var n := lines.size()
+	var i := clampi(lines.bsearch(x) - 1, 0, n - 2)
+	var j := clampi(lines.bsearch(z) - 1, 0, n - 2)
+	var u := (x - lines[i]) / (lines[i + 1] - lines[i])
+	var v := (z - lines[j]) / (lines[j + 1] - lines[j])
+	var at := j * n + i
+	if u + v <= 1.0:
+		return heights[at] + u * (heights[at + 1] - heights[at]) + v * (heights[at + n] - heights[at])
+	return heights[at + n + 1] + (1.0 - u) * (heights[at + n] - heights[at + n + 1]) + (1.0 - v) * (heights[at + 1] - heights[at + n + 1])
+
+# How wooded the land outside is, from 0 to 1. The camera swings a few metres past the fences, so trees start further out.
+func woods(x: float, z: float) -> float:
+	var open := smoothstep(4.0, 8.0, absf(x - bend(z))) if ROADS[area].has(int(signf(z))) else 1.0
+	return open * smoothstep(0.0, 5.0, maxf(absf(x) - 21.5, absf(z) - 17.5)) * (0.36 + 0.64 * smoothstep(-0.28, 0.04, copse.get_noise_2d(x, z)))
 
 func _backdrop() -> void:
-	var lines := PackedFloat32Array()
+	lines.clear()
+	heights.clear()
 	for i in range(-30, 31):
 		lines.append(i * 0.53)
 	for i in range(1, 17):
@@ -131,8 +179,9 @@ func _backdrop() -> void:
 			land.set_normal(slope)
 			land.set_tangent(Plane(1, 0, 0, 1))
 			land.set_uv(Vector2(x, z))
-			land.set_color(Color(0.72 + 0.28 * slope.y * slope.y, 0, 0))
-			land.add_vertex(Vector3(x, height(x, z) - 0.024, z))
+			land.set_color(Color(0.72 + 0.28 * slope.y * slope.y, woods(x, z), 0))
+			heights.append(height(x, z) - 0.024)
+			land.add_vertex(Vector3(x, heights[-1], z))
 	for j in n - 1:
 		for i in n - 1:
 			for corner: int in [0, 1, n, 1, n + 1, n]:
@@ -140,6 +189,7 @@ func _backdrop() -> void:
 	var soil := Scenery.paint(GROUND)
 	soil.set_shader_parameter("paved", area == VILLAGE)
 	soil.set_shader_parameter("trampled", 1.0 if area == CAMP else 0.0)
+	soil.set_shader_parameter("roads", Vector2(1 if ROADS[area].has(-1) else 0, 1 if ROADS[area].has(1) else 0))
 	var ground := MeshInstance3D.new()
 	ground.mesh = land.commit()
 	ground.material_override = soil
@@ -156,15 +206,68 @@ func _backdrop() -> void:
 	dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(dome)
 
-	for i in 90:
-		var angle := i * 2.39996
-		var far := rng.randf_range(19.0, 44.0)
-		var at := Vector3(sin(angle) * far, 0, cos(angle) * far * 0.9)
-		if absf(at.x) < 7.0 or (absf(at.x) < 17.0 and absf(at.z) < 14.5):
+# Everything past the fences is only looked at: no colliders, no shadows, and its own dice.
+func _wilds() -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = rng.seed
+	var place := func(piece: String, x: float, z: float, size: float, yaw := 0.0, tint := Color.WHITE) -> void:
+		var foot := surface(x, z)
+		# Broad pieces rest on the lowest ground they cover, so none of them hangs over a slope.
+		if piece in ["Grove", "Crag", "Rampart"]:
+			for side: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+				var reach: float = size * (4.4 if piece == "Grove" else 2.6)
+				foot = minf(foot, surface(x + side.x * reach, z + side.y * reach))
+		art.put(piece, Vector3(x, foot - 0.03 * size, z), yaw, Vector3.ONE * size, tint)
+	var taken: Array[Vector2] = []
+	for item: Array in LANDMARKS[area]:
+		place.call(item[0], item[1], item[2], item[4], item[3])
+		taken.append(Vector2(item[1], item[2]))
+	var free := func(x: float, z: float, room: float) -> bool:
+		for spot in taken:
+			if spot.distance_to(Vector2(x, z)) < room:
+				return false
+		return true
+	var kinds: Array = [["FarTree", "FarTree", "Bamboo"], ["FarTree", "FarTree", "Pine"], ["Pine", "Pine", "FarTree"]][area]
+	# Woods: single trees with undergrowth nearby, whole stands of them on the far slopes.
+	for i in 420:
+		var x := dice.randf_range(-38, 38)
+		var z := dice.randf_range(-35, 35)
+		if dice.randf() > woods(x, z) or not free.call(x, z, 3.4):
 			continue
-		at.y = height(at.x, at.z)
-		var warmth := rng.randf_range(0.8, 1.08)
-		art.put("FarTree", at, angle * 57, Vector3.ONE * rng.randf_range(1.0, 1.9), Color(warmth, rng.randf_range(0.88, 1.0), warmth * 0.9))
+		var warmth := dice.randf_range(0.84, 1.06)
+		var tint := Color(warmth, dice.randf_range(0.9, 1.0), warmth * 0.92)
+		# Each kind keeps to its own part of the wood.
+		var kind: String = kinds[int(clampf(copse.get_noise_2d(z * 1.7 + 90, x * 1.7) * 2.6 + 1.5 + dice.randf_range(-0.5, 0.5), 0, 2.99))]
+		place.call(kind, x, z, dice.randf_range(0.85, 1.75) if kind != "Bamboo" else dice.randf_range(0.9, 1.3), dice.randf() * 360, tint)
+		taken.append(Vector2(x, z))
+		for j in dice.randi_range(0, 2):
+			var turn := dice.randf() * TAU
+			place.call("Bush", x + sin(turn) * 1.5, z + cos(turn) * 1.5, dice.randf_range(0.7, 1.5), dice.randf() * 360, tint)
+	for i in 420:
+		var x := dice.randf_range(-74, 74)
+		var z := dice.randf_range(-74, 74)
+		if maxf(absf(x), absf(z) + 3) < 38 or Vector2(x, z).length() > 82 or dice.randf() > woods(x, z) + 0.15 or absf(x - bend(z)) < 9 or not free.call(x, z, 6.5):
+			continue
+		var warmth := dice.randf_range(0.84, 1.04)
+		place.call("Grove", x, z, dice.randf_range(0.9, 1.6), dice.randf() * 360, Color(warmth, dice.randf_range(0.9, 1.0), warmth * 0.95))
+		taken.append(Vector2(x, z))
+	# A loose edge of low growth between the fence and the trees. Grass thins out with distance.
+	for i in 7600:
+		var x := dice.randf_range(-40, 40)
+		var z := dice.randf_range(-36, 36)
+		var beyond := maxf(absf(x) - 17.0, absf(z) - 12.0)
+		var chance := dice.randf()
+		if beyond < 0 or chance > pow(maxf(0.0, 1.0 - beyond / 28.0), 2.0) or absf(x - bend(z)) < 2.6:
+			continue
+		var dry := dice.randf_range(0.8, 1.05)
+		if i % 40 == 0:
+			place.call("Bush", x, z, dice.randf_range(0.45, 0.8), dice.randf() * 360)
+		elif i % 97 == 0:
+			place.call("Boulder", x, z, dice.randf_range(0.6, 1.6), dice.randf() * 360)
+		elif i % 13 == 0:
+			place.call("Flower", x, z, dice.randf_range(0.9, 1.5), dice.randf() * 360)
+		else:
+			place.call("Grass", x, z, dice.randf_range(1.0, 1.9), dice.randf() * 360, Color(dry, 0.92, 0.85))
 
 func _road() -> void:
 	for row in 42:
@@ -336,6 +439,9 @@ func _village() -> void:
 	for side in [-1, 1]:
 		for z in [-1.35, -7.96]:
 			_solid(Vector3(2.59 * side, 1.5, z), Vector3(0.11, 3, 0.11), false)
+	# Keeps the camera on this side of the city wall.
+	for side: int in [-1, 1]:
+		_solid(Vector3(9.05 * side, 1.4, -10.84), Vector3(13.6, 2.8, 1.2))
 	_solid(Vector3(3.83, 2.4, -7.18), Vector3(2.48, 4.8, 2.48))
 	_shade(Vector3(3.83, 0, -7.18), Vector2(2.5, 2.5), 0.55)
 	for item: Array in [["Crate", -5.15, 3.45, 0.55], ["Barrel", -5.15, 4.15, 0.45], ["Sacks", 5.55, 5.0, 0.7], ["Crate", 5.5, 4.2, 0.55],

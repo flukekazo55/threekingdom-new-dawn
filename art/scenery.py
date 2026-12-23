@@ -518,7 +518,7 @@ def far_tree():
     """Lighter crown for the slopes outside the walls."""
     m = Model('FarTree',bake=False)
     m.tube([(0,-.2,0),(0,1.1,0)],[.17,.12],rgb('6d4c38'),BARK,6)
-    m.foliage([((-.65,1.35,.15),(.95,.8,.9)),((.7,1.55,-.1),(1.,.9,.95)),((.05,2.3,0),(1.05,.95,1.)),((-.1,1.3,-.7),(.8,.7,.7))],520,.25,rgb('3a7434'),rgb('93c44c'),lambda p:.4,spread=.1)
+    m.foliage([((-.65,1.35,.15),(.95,.8,.9)),((.7,1.55,-.1),(1.,.9,.95)),((.05,2.3,0),(1.05,.95,1.)),((-.1,1.3,-.7),(.8,.7,.7))],520,.25,rgb('4b843d'),rgb('86ba4c'),lambda p:.4,core=(6,4),spread=.1)
     return m
 
 
@@ -896,13 +896,132 @@ def drum():
     return m
 
 
+def pine():
+    """Old mountain pine: a leaning trunk that carries flat pads of needles."""
+    m = Model('Pine',bake=False)
+    m.tube(curve([(0,-.3,0),(.16,1.2,.05),(-.1,2.5,0),(.12,3.9,.03)],6),[.2,.16,.13,.1,.07,.04],rgb('74483a'),BARK,6)
+    pads = [((.62,1.75,.1),(.95,.3,.72)),((-.72,2.35,-.1),(1.0,.32,.78)),((.5,3.0,-.15),(.86,.3,.7)),((-.05,3.75,.05),(.82,.42,.72))]
+    for (x,y,z),_ in pads[:3]:
+        m.tube([(.03,y-.45,0),(x*.8,y-.08,z*.8)],[.06,.035],rgb('74483a'),BARK,5,caps=False)
+    m.foliage(pads,290,.2,rgb('255a40'),rgb('6fa352'),lambda p:.12+.06*p[1],core=(6,4),spread=.12)
+    return m
+
+
+def bamboo():
+    """Clump of tall bamboo that bows in the wind."""
+    m = Model('Bamboo',bake=False)
+    for i in range(8):
+        a = i*2.39996
+        r = .75*((i+.5)/8)**.5
+        d,h = v3(sin(a),0,cos(a)),rng.uniform(3.6,5.2)
+        path = curve([d*r-v3(0,.2,0),d*(r+.12)+v3(0,h*.55,0),d*(r+.75)+v3(0,h,0)],6)
+        wei = np.linspace(0,1,6)**1.6*.8
+        m.tube(path,[.04,.039,.036,.03,.02,.01],rgb('7f9c44'),LEAF,3,caps=False,mode=SWAY,weight=wei)
+        for k in range(24):
+            q = 1.5+3.5*k/24
+            j = min(4,int(q))
+            p,w = path[j]+(path[j+1]-path[j])*(q-j),wei[j]+(wei[j+1]-wei[j])*(q-j)
+            b = k*2.39996+a
+            out = v3(sin(b),0,cos(b))
+            tip = p+out*rng.uniform(.5,.85)-v3(0,rng.uniform(.1,.4),0)
+            side = unit(np.cross(tip-p,v3(0,1,0)))*.135
+            mid = p*.45+tip*.55
+            m.add([p,mid+side,tip,mid-side],[unit(out+v3(0,.9,0))]*4,[(0,0),(.3,.2),(.6,0),(.3,-.2)],[(0,1,2,3)],
+                  rgb('5c9438')+(rgb('b5d65c')-rgb('5c9438'))*rng.uniform(0,1),LEAF,SWAY,[w,min(1,w+.05),min(1,w+.12),min(1,w+.05)],ao=.65+.35*k/24,jitter=0)
+    return m
+
+
+def bush():
+    """Undergrowth that hides where the trees meet the ground."""
+    m = Model('Bush',bake=False)
+    m.foliage([((-.42,.22,.05),(.62,.42,.55)),((.4,.3,-.08),(.6,.52,.56))],80,.19,rgb('437f39'),rgb('86bb48'),lambda p:.08+.2*max(0,p[1]),core=(6,4),spread=.1)
+    return m
+
+
+def grove():
+    """A whole stand of trees in one light piece, for the far slopes."""
+    m = Model('Grove',bake=False)
+    low,high = rgb('3d7538'),rgb('86b64c')
+    crown = []
+    for i in range(7):
+        a,r = i*2.39996,2.7*(i/7)**.5
+        s = rng.uniform(1.25,1.75)
+        crown.append(((r*sin(a)*1.25,s*.9+rng.uniform(0,.9),r*cos(a)),(s,s*.95,s)))
+    for c,r in crown:
+        m.ball(c,np.array(r)*.88,low,LEAF,6,4,ao=.75,jitter=.05)
+    m.foliage(crown,150,.5,low,high,lambda p:.05,core=None,spread=.08)
+    return m
+
+
+def crag():
+    """Limestone pillars with trees on their ledges, like the painted peaks behind them."""
+    m = Model('Crag',bake=False)
+    green = []
+    for k,(cx,cz,high,wide) in enumerate(((0,0,12.5,2.5),(3.1,.9,8.2,2.),(-2.9,1.1,5.8,1.9))):
+        n,q = 11,8
+        chip = rng.uniform(-1,1,(q,n))
+        rows,tint = np.zeros((q,n,3)),np.zeros((q,n,3))
+        for j in range(q):
+            v = j/(q-1)
+            for i in range(n):
+                t = tau*i/n
+                # Sharp ribs run up the faces and ledges break them.
+                rib = abs(sin(t*2.5+k))
+                r = wide*(1.12-.3*rib+.11*chip[j,i])*(1-.42*v)*(1+.09*(-1)**j)*(1+.5*(1-ease(0,.2,v)))
+                r *= 1-.72*ease(.86,1.,v)
+                rows[j,i] = (cx+r*sin(t)*1.15+.7*v*v*(1-k),high*v-.8+high*.035*chip[j,i-1]*(v > 0),cz+r*cos(t))
+                moss = float(np.clip(.9*ease(.8,.95,v)+.8*(1-ease(0,.22,v))+(.4 if j%2 == 0 else 0)*(chip[j,i] > -.2),0,1))
+                tint[j,i] = rgb('b3aa98')*(1.05-.5*rib+.12*chip[j,i])*(1-moss)+rgb('5d8c42')*moss
+        m.grid(rows,tint,STONE,out=rows*v3(0,1,0)+v3(cx,0,cz),closed=True,jitter=.04)
+        top = v3(cx+.7*(1-k),high-.6,cz)
+        m.add(np.vstack([rows[-1],[top]]),[(0,1,0)]*(n+1),np.vstack([rows[-1],[top]])[:,[0,2]],[(i,(i+1)%n,n) for i in range(n)],rgb('5d8c42'),LEAF)
+        green += [((top[0],high-.4,cz),(wide*.62,.75,wide*.58)),((cx+wide*.85,high*.52,cz+.5),(.75,.5,.7))]
+    m.foliage(green,110,.42,rgb('3f7640'),rgb('86b552'),lambda p:.02,core=(6,4),spread=.1)
+    return m
+
+
+def cottage():
+    """Farmhouse for the hillsides. Never seen up close."""
+    m = Model('Cottage',lean=True)
+    m.block((0,-.25,0),(4.0,.9,3.0),ROCK*.9,STONE,cut=2.)
+    m.block((0,1.05,0),(3.5,1.8,2.5),CREAM,PLASTER,cut=1.2)
+    for x in (-1.75,-.6,.6,1.75):
+        for z in (-1.27,1.27):
+            m.block((x,1.05,z),(.15,1.8,.12),DARK)
+    for y in (.3,1.9):
+        for z in (-1.27,1.27):
+            m.block((0,y,z),(3.6,.14,.1),DARK)
+    m.block((0,.88,1.28),(1.05,1.45,.06),RED*.8)
+    for s in (-1,1):
+        m.block((s*1.18,1.15,1.29),(.8,.7,.05),PAPER,PLASTER,glow=.3)
+        m.block((s*1.18,1.15,1.32),(.06,.7,.04),DARK)
+        m.block((s*1.18,1.15,1.32),(.8,.06,.04),DARK)
+        # Gable end under the thatch.
+        m.add([(s*1.74,1.9,-1.25),(s*1.74,1.9,1.25),(s*1.74,3.1,0)],[(s,0,0)]*3,[(0,0),(2.5,0),(1.25,1.2)],[(0,1,2)],CREAM*.9,PLASTER)
+    u = np.linspace(-1,1,9)
+    v = np.linspace(-1,1,13)
+    def thatch(lift):
+        return np.array([[(x*(2.3+.12*abs(z)),3.35-1.75*abs(z)**1.25-lift+.16*x**4,z*2.05) for x in u] for z in v])
+    m.grid(thatch(0),rgb('cfa862'),STRAW,out=(0,1,0))
+    m.grid(thatch(.24),rgb('8a6a3c'),STRAW,out=(0,-1,0))
+    for z in (0,-1):
+        edge = np.stack([thatch(0)[z],thatch(.24)[z]])
+        m.grid(edge,rgb('b08c4e'),STRAW,out=(0,0,1 if z else -1))
+    for x in (0,-1):
+        edge = np.stack([thatch(0)[:,x],thatch(.24)[:,x]])
+        m.grid(edge,rgb('b08c4e'),STRAW,out=(1 if x else -1,0,0))
+    m.tube([(-2.2,3.42,0),(0,3.34,0),(2.2,3.42,0)],.13,rgb('9a7740'),STRAW,6)
+    return m
+
+
 def build():
     return [house('House'),house('TeaHouse',True),pagoda('Watchtower',3),pagoda('Pagoda',5),gate(),rampart(),
             stall('StallBuns',RED,0),stall('StallFruit',JADE,1),stall('StallRemedies',rgb('d9702c'),2),
             well(),bucket(),lantern(),banner('BannerTeal',rgb('15695c')),banner('BannerBlue',rgb('2c4a9a')),pennant(),noren(),rope(),
             *fence(),tree(),peach(),willow(),far_tree(),shrub(),tuft(),flower(),reed(),*slabs(),*rocks(),cart(),*props(),
             # New pieces go last: the shared random stream keeps the ones above unchanged.
-            palisade(),camp_gate(),barricade(),tent(),altar(),brazier(),drum(),banner('BannerYellow',SAFFRON,PLUM,PLUM)]
+            palisade(),camp_gate(),barricade(),tent(),altar(),brazier(),drum(),banner('BannerYellow',SAFFRON,PLUM,PLUM),
+            pine(),bamboo(),bush(),grove(),crag(),cottage()]
 
 
 if __name__ == '__main__':
