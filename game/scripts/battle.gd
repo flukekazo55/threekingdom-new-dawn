@@ -12,6 +12,7 @@ const BOLT := preload("res://shaders/bolt.gdshader")
 const STAR := preload("res://shaders/star.gdshader")
 const FLAME := preload("res://shaders/flame.gdshader")
 const DEF := 12
+const SCORES := {World.VILLAGE: "village", World.FIELD: "field", World.CAMP: "camp"}
 const MAX_ENERGY := 60
 const SKILL_COST := 20
 const ENERGY_PER_HIT := 5
@@ -125,7 +126,7 @@ func buy(kind: String) -> bool:
 		hp += GEAR.armor
 	elif kind == "flask":
 		potions += GEAR.flask
-	sound.play("heal" if kind == "flask" else "block")
+	sound.play("coin" if kind == "flask" else "forge")
 	changed.emit()
 	return true
 
@@ -150,6 +151,7 @@ func enter_area(who := "") -> void:
 	shove = Vector3.ZERO
 	safe = 0
 	group = who
+	sound.enter(SCORES[world.area])
 	if world.area == World.VILLAGE:
 		hp = max_hp()
 		potions = max_potions()
@@ -185,6 +187,7 @@ func alert() -> void:
 		return
 	engaged = true
 	sound.play("alert")
+	sound.track = "boss" if boss else "battle"
 	told.emit("เตียวก๊ก ขุนพลฟ้า!" if boss else "โจรโพกผ้าเหลืองบุก!", 1.6)
 	for foe in foes:
 		foe.provoke()
@@ -223,10 +226,10 @@ func _began(clip: StringName) -> void:
 	aim = null
 	if not GuanYu.SWINGS.has(clip):
 		if clip == &"Dodge":
-			sound.play("swing1", 0.75)
+			sound.play("roll")
 			burst("dust", player.position + Vector3.UP * 0.1, Color("c8b492"), 8, 1.6)
 		return
-	sound.play("swing2" if CUTS[clip][3] else "swing1", 0.85 if clip == &"Skill" else 1.0)
+	sound.play("swing2" if CUTS[clip][3] else "swing1", 0.72 if clip == &"Skill" else 1.0)
 	if clip == &"Skill" and fighting():
 		energy = maxi(0, energy - SKILL_COST)
 		changed.emit()
@@ -292,6 +295,7 @@ func _wound(foe: Bandit, power: float, blocked: bool, push: Vector3, pause: floa
 		number(top, str(amount), Color("b9d4e6"), 0.8)
 	else:
 		sound.play("hit2" if power > 1.2 else "hit1")
+		sound.play("boss_hurt" if foe == boss else "foe_hurt" if foe.alive() else "foe_die")
 		burst("spark", at, Color("ffd27a") if power < 1.2 else Color("7dffcf"), 18 if power > 1.2 else 12, 4.6)
 		number(top, str(amount), Color("ffd84f") if power > 1.2 else Color.WHITE, 1.2 if power > 1.2 else 1.0)
 
@@ -305,7 +309,7 @@ func dragon() -> void:
 			var push := (foe.position - player.position) * Vector3(1, 0, 1)
 			_wound(foe, DRAGON_POWER, false, push.normalized() * 6.0, 0.12)
 			burst("spark", foe.position + Vector3.UP * 0.5, Color("55ffbe"), 30, 6.0)
-	sound.play("hit2", 0.7)
+	sound.play("hit2", 0.8)
 
 # --- the bandits strike ---------------------------------------------------------------
 
@@ -340,6 +344,7 @@ func strike_hero(from: Vector3, power: int, factor: float) -> void:
 		visual.collapse()
 		fallen = 0
 		sound.play("lose")
+		sound.track = ""
 		told.emit("พ่ายแพ้", 3.0)
 
 func _chest(foe: Bandit) -> Vector3:
@@ -529,6 +534,7 @@ func _win() -> void:
 	arrows.clear()
 	hp = max_hp()
 	sound.play("win")
+	sound.track = SCORES[world.area]
 	told.emit("ชนะ!   " + gain(REWARDS[group][0], REWARDS[group][1]), 4.0)
 	won.emit()
 

@@ -7,12 +7,12 @@
 - [ต้นฉบับ Blender](art/guan_yu.blend) และ [GLB สำหรับ Godot](game/assets/heroes/guan_yu.glb) มีตัวละคร 7,018 สามเหลี่ยม ผ้าคลุม 1,128 สามเหลี่ยม อาวุธ 2,108 สามเหลี่ยม วัสดุสองชนิด โครงกระดูก 27 ข้อและ 15 คลิปจาก [motions.py](art/motions.py) ผูกมือทั้งสองข้างกับด้ามง้าว รอยฟันตามตำแหน่งคมง้าวใน [guan_yu.gd](game/scripts/guan_yu.gd)
 - ผู้ดูแลคลัง คนขายสามร้าน และชาวเมืองสี่คนออกแบบขึ้นใหม่ใน [townsfolk.py](art/townsfolk.py) ด้วยเครื่องมือปั้น [townsfolk_kit.py](art/townsfolk_kit.py) มี[ต้นฉบับ Blender](art/townsfolk.blend) และ [GLB](game/assets/townsfolk/townsfolk.glb) ตัวละ 6,088–7,753 สามเหลี่ยม ใช้โครงกระดูก แผ่นลาย 1024 × 512 และวัสดุชุดเดียวกัน 13 คลิป แผ่นลายวาดด้วยสคริปต์ ผ้าพลิ้วด้วย [townsfolk.gdshader](game/shaders/townsfolk.gdshader)
 - โจรโพกผ้าเหลืองสามแบบกับลูกธนูออกแบบขึ้นใหม่ใน [bandits.py](art/bandits.py) มี[ต้นฉบับ Blender](art/bandits.blend) และ [GLB](game/assets/bandits/bandits.glb) ตัวละ 7,884–9,876 สามเหลี่ยม และเตียวก๊ก 12,240 สามเหลี่ยมกับยันต์ไฟ เตียวก๊กอ้างอิงภาพการ์ดที่ผู้ใช้แนบเมื่อ 22 ธันวาคม 2026 ปั้นและวาดลายใหม่ทั้งหมด ไม่ได้นำไฟล์ภาพมาใช้ ใช้โครงกระดูก แผ่นลาย และเครื่องมือปั้นชุดเดียวกับชาวเมือง 24 คลิป
-- เสียงต่อสู้ ฝีเท้า ฟ้าผ่า ยันต์ไฟ คำราม ยา ชนะและแพ้ 16 ไฟล์ใน [game/assets/audio](game/assets/audio/) สังเคราะห์จาก [effects.py](art/effects.py) ไม่ได้ใช้เสียงบันทึกหรือไฟล์จากที่อื่น
+- เพลงและเสียงทั้งหมดดูหัวข้อ [เสียง](#เสียง)
 - บ้าน โรงน้ำชา หอคอย เจดีย์ ประตู กำแพง ร้านค้า บ่อน้ำ ต้นไม้ หญ้า ต้นอ้อ เกวียน ธง ค่ายโพกผ้าเหลือง (รั้วไม้แหลม ประตู กระโจม แท่นบูชา คบไฟ กลอง) ฉากนอกรั้ว (สน ไผ่ พุ่มไม้ หมู่ไม้ไกล เขาหิน กระท่อม) และของประกอบฉากออกแบบขึ้นใหม่ใน [scenery.py](art/scenery.py) ด้วยเครื่องมือ [scenery_kit.py](art/scenery_kit.py) มี[ต้นฉบับ Blender](art/scenery.blend) และ [GLB](game/assets/scenery/scenery.glb) ลายพื้นผิว 12 ชนิด [surfaces.png](game/assets/scenery/surfaces.png) แผนที่ความนูน และ [noise.png](game/assets/scenery/noise.png) วาดด้วยสคริปต์เดียวกัน ไม่ได้ใช้ภาพถ่ายหรือไฟล์จากที่อื่น
 - ตำแหน่งวาง ขอบชน และพื้นดินอยู่ใน [world.gd](game/scripts/world.gd) ลม ท้องฟ้า ภูเขา น้ำ เงาสัมผัสพื้น กลีบดอกท้อและไอน้ำคำนวณใน [game/shaders](game/shaders/)
 - การจัดย่านตลาด หอคอย และเส้นทางเดินของชาวเมืองอยู่ใน [street.gd](game/scripts/street.gd) เป็นฉากสมมติที่ออกแบบให้เข้ากับเกมสามก๊ก
 - [มังกรหยก](game/assets/spirits/jade_dragon.glb) ปั้นขึ้นใหม่ใน [jade_dragon.py](art/jade_dragon.py) พร้อม[ต้นฉบับ Blender](art/jade_dragon.blend) ใช้ 22,296 สามเหลี่ยม วัสดุเดียว กระดูก 47 ข้อ ลายเกล็ด 512 × 512 วาดด้วยสคริปต์เดียวกัน
-- การเลื้อยของมังกรและกล้องคัตซีนอยู่ใน [dragon_spirit.gd](game/scripts/dragon_spirit.gd) และ [ultimate.gd](game/scripts/ultimate.gd) ภาพ guan-yu-ultimate.png มาจากวิดีโอ Godot เสียงเครื่องสาย ระฆัง กลอง และเสียงง้าวใน [dragon.wav](game/assets/audio/dragon.wav) สังเคราะห์จาก [score.py](art/score.py)
+- การเลื้อยของมังกรและกล้องคัตซีนอยู่ใน [dragon_spirit.gd](game/scripts/dragon_spirit.gd) และ [ultimate.gd](game/scripts/ultimate.gd) ภาพ guan-yu-ultimate.png มาจากวิดีโอ Godot เพลงของคัตซีนอยู่ใน [music_dragon.ogg](game/assets/audio/music_dragon.ogg) จาก [score.py](art/score.py)
 - การจัดวาง HUD อ้างอิงภาพหน้าจอเกม MMO ที่ผู้ใช้แนบ ไอคอน 21 ชิ้นปั้นและเรนเดอร์ด้วย Blender ใน [icons.py](art/icons.py) โดยใช้ง้าว หน้ากวนอู และมังกรหยกจากโมเดลของเกม รวมเป็น[แผ่นเดียว](game/assets/interface/icons.png) ไม่ได้คัดลอกจากเกมต้นทาง
 - มาตรวัด ไอคอนและแผนที่วาดใน [hud.gd](game/scripts/hud.gd) กับ [map.gd](game/scripts/map.gd) ภาพใน [docs/screenshots](docs/screenshots/) จับจาก Web export ของเกม ยกเว้น[ภาพบอส](docs/screenshots/boss.png)ที่จับจาก Godot ภาพคัตซีนด้านบนกับ [ภาพท่าถือง้าว](docs/screenshots/guan-yu-portrait.png) และ [ภาพโมเดลสามด้าน](docs/screenshots/guan-yu-turnaround.png) เรนเดอร์ด้วย [turnaround.py](art/turnaround.py) ใน Blender, [ภาพรวมชาวเมือง](docs/screenshots/townsfolk.png) เรนเดอร์จาก townsfolk.blend ส่วน[ภาพชาวเมืองในเกม](docs/screenshots/townsfolk-ingame.png)กับ[ภาพฉาก](docs/screenshots/scenery.png)และ[ภาพนอกรั้ว](docs/screenshots/outskirts.png) จับจาก Godot
 - ยึดคำบรรยาย V1 ใน [PROMPT-new.md](PROMPT-new.md) งาน P1 ไม่มีไฟล์โมเดลหรือเสียงจากเกมอื่น ไม่มีการโหลดฟอนต์ทางเครือข่ายขณะเล่น
@@ -28,3 +28,26 @@
 | Playwright และ Chromium | ใช้ตอนทดสอบเว็บเท่านั้น |
 
 เอกสารนี้บันทึกที่มาของงานสำหรับ P1 สิทธิ์ของโค้ดและไฟล์เดิมใน `legacy/` คงเดิม
+
+## เสียง
+
+ไฟล์ใน [game/assets/audio](game/assets/audio/) ทำจากเสียงอัดจริงที่ผู้สร้างเผยแพร่แบบ CC0 ตรวจหน้าสัญญาอนุญาตของทุกแหล่งเมื่อ 23 ธันวาคม 2026
+
+- เพลงเมือง ทุ่ง ค่าย รบ คัตซีน และเสียงชนะ แพ้ แตรศึก แต่งขึ้นใหม่ใน [score.py](art/score.py) บรรเลงด้วยเครื่องดนตรีที่อัดจริงจาก [Versilian Community Sample Library](https://github.com/sgossner/VCSL) และ [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) พิณในเพลงคือดั่นจัญของเวียดนามซึ่งเสียงใกล้กู่เจิง
+- เพลงบอสคือ [Epic Boss Battle](https://opengameart.org/content/boss-battle-music) ของ Juhani Junkala (SubspaceAudio) ตัดเหลือห้องที่ 18–36 แล้วปรับความดัง
+- เอฟเฟกต์และเสียงบรรยากาศซ้อนหลายชั้นใน [effects.py](art/effects.py) เสียงลมจากคมง้าวและลมบรรยากาศบางส่วนสังเคราะห์ ที่เหลือมาจาก OpenGameArt
+
+| ใช้กับ | แหล่ง | ผู้สร้าง |
+|---|---|---|
+| ปัดป้อง ฟันโดน | [Medieval weapon impacts](https://opengameart.org/content/medieval-sound-effects-weapon-impacts) | Ben Jaszczak, Brian Nelson |
+| ฟัน ปัดป้อง | [20 Sword Sound Effects](https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes) | StarNinjas |
+| ฟันโดน | [37 hits/punches](https://opengameart.org/content/37-hitspunches), [Impact](https://opengameart.org/content/impact) | Independent.nu, qubodup |
+| เสียงคน | [Male Grunt/Yelling sounds](https://opengameart.org/content/male-gruntyelling-sounds) เลือกใช้แบบ CC0 | HaelDB |
+| ฝีเท้า | [Fantozzi's Footsteps](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone), [Different steps](https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud) | Fantozzi, TinyWorlds |
+| คำราม มังกร | [Deep Monster Roar](https://opengameart.org/content/cc0-deep-monster-roar), [80 CC0 creature SFX](https://opengameart.org/content/80-cc0-creature-sfx) | trazzz123, rubberduck |
+| ฟ้าผ่า | [rain and thunders](https://opengameart.org/content/rain-and-thunders) | kindland |
+| เกราะ ผ้า เหรียญ ยา | [RPG Sound Pack](https://opengameart.org/content/rpg-sound-pack) | artisticdude |
+| ไม้ โลหะ กระดาษ | [100 CC0 SFX](https://opengameart.org/content/100-cc0-sfx), [metal and wood](https://opengameart.org/content/100-cc0-metal-and-wood-sfx), [water](https://opengameart.org/content/40-cc0-water-splash-slime-sfx) | rubberduck |
+| ไฟ นก ลม | [Fire Crackling](https://opengameart.org/content/fire-crackling), [Birds and Wind](https://opengameart.org/content/birds-and-wind-ambient-birds-wind-and-synth), [Forest Ambience](https://opengameart.org/content/forest-ambience) | AntumDeluge, Spring Spring, TinyWorlds |
+
+สร้างใหม่ทั้งหมด: ติดตั้ง numpy กับ scipy ใน .ai/venv แล้วรัน `.ai/venv/bin/python art/effects.py` และ `.ai/venv/bin/python art/score.py` ต้นฉบับดาวน์โหลดเองลง .ai/cache/sound (ราว 2 GB ไม่เก็บใน Git)

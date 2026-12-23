@@ -99,7 +99,7 @@ func _strike(delta: float, battle: Battle, hero: Vector3, away: float) -> void:
 		struck = true
 		match move:
 			"Sweep":
-				battle.sound.play("swing2", 0.65)
+				battle.sound.play("foe_swing", 0.7)
 				if away < stats.reach + 0.45 and facing(hero) < 1.15:
 					battle.strike_hero(position, stats.atk, plan.power)
 			"Cast":

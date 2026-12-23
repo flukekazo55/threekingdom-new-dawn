@@ -1,113 +1,310 @@
-"""Original battle sounds, synthesized from noise and sine waves. python3 art/effects.py"""
-from array import array
-from math import exp, pi, sin, tanh, tau
-from pathlib import Path
-from random import Random
-import wave
+"""Every sound effect and ambience: several real recordings layered per file, several files per sound.
 
-RATE = 22050
-OUT = Path(__file__).parent.parent/'game/assets/audio'
+.ai/venv/bin/python art/effects.py [name ...]
+Sources and licences (all CC0) are listed in ASSETS.md. The packs are fetched once into .ai/cache/sound/packs.
+"""
+import subprocess
+import sys
 
+import numpy as np
 
-def noise(rng, cutoff):
-    """One-pole low-passed noise. cutoff is a function of time in Hz."""
-    level = 0.
-    def sample(t):
-        nonlocal level
-        k = 1-exp(-tau*cutoff(t)/RATE)
-        level += k*(rng.uniform(-1,1)-level)
-        return level
-    return sample
+from sound_kit import CACHE, OUT, RATE, band, fade, fetch, find, level, limit, load, pan, random, save, speed, wet
 
-
-def save(name, seconds, voice, peak):
-    data = [voice(n/RATE) for n in range(round(seconds*RATE))]
-    loudest = max(map(abs,data))
-    tail = .02*RATE
-    out = array('h',[round(32767*peak*v/loudest*min(1,(len(data)-n)/tail,n/12)) for n,v in enumerate(data)])
-    with wave.open(str(OUT/f'{name}.wav'),'wb') as wav:
-        wav.setparams((1,2,RATE,0,'NONE','not compressed'))
-        wav.writeframes(out.tobytes())
+PACKS = CACHE / "packs"
+SITE = "https://opengameart.org/sites/default/files/"
+ARCHIVES = {
+    "sword": "sword_-_starninjas_1.zip", "clash": "sword_clash_-_starninjas_0.zip", "medieval1": "medieval_sfx_weapon_on_weapon_1_of_2.7z",
+    "medieval2": "medieval_sfx_weapon_on_weapon_2_of_2.7z", "rpg": "rpg_sound_pack.zip", "fanto": "Fantozzi-footsteps.7z",
+    "steps": "%5Bkdd%5DDifferentSteps_0.zip", "hits": "independent_nu_ljudbank-hits_and_punches.7z", "impact": "qubodupImpact.7z",
+    "monster": "monster_sfx_pack.zip", "creature": "80-CC0-creature-SFX_0.zip", "yell": "yelling%20sounds.zip",
+    "metalwood": "100-CC0-wood-metal-SFX.zip", "sfx": "100-CC0-SFX_0.zip", "water": "water-splash-slime-sfx.zip",
+}
+LOOSE = {"monster_roar.wav": "monster_roar.wav", "fire.wav": "fire-1.wav", "rain.ogg": "Dark_Rainy_Night%28ambience%29.ogg",
+         "forest.mp3": "Forest_Ambience.mp3", "birdswind.ogg": "Birds%20and%20Wind%20-%20Ambient_1.ogg"}
 
 
-def ring(t, partials, decay):
-    return sum(g*sin(tau*f*t)*exp(-t*(decay+k*6)) for k,(f,g) in enumerate(partials))
+def pack(name: str, file: str) -> np.ndarray:
+    folder = PACKS / name
+    if not folder.exists():
+        archive = fetch(SITE + ARCHIVES[name], PACKS / ("_" + ARCHIVES[name]))
+        folder.mkdir(parents=True)
+        subprocess.run(["bsdtar", "-xf", str(archive), "-C", str(folder)], check=True)
+    return load(str(next(p for p in sorted(folder.rglob(file)) if "__MACOSX" not in str(p))))
 
 
-def swing(seed, pitch, length):
-    """Air rushing past the blade: a band of noise that rises, then falls."""
-    rng = Random(seed)
-    arc = lambda t: sin(pi*min(1,t/length))
-    high, low = noise(rng,lambda t:pitch*(.5+arc(t))), 0.
-    def voice(t):
-        nonlocal low
-        v = high(t)
-        low += .06*(v-low)
-        return (v-low)*arc(t)**2
-    return voice
+def loose(name: str) -> np.ndarray:
+    return load(str(fetch(SITE + LOOSE[name], PACKS / name)))
 
 
-def cut(seed, thud, bright):
-    a,b = noise(Random(seed),lambda t:1300), noise(Random(seed+1),lambda t:7000)
-    return lambda t: (tanh(2.2*sin(tau*(thud*t+3.2*(1-exp(-34*t))))*exp(-17*t)) + 2.6*a(t)*exp(-26*t)
-                      + bright*b(t)*exp(-48*t) + .22*bright*ring(t,[(2130,1),(3340,.6),(5120,.4)],19))
+def even(x: np.ndarray) -> np.ndarray:
+    return x / level(x, 0.03).max()
 
 
-def clang(seed):
-    a = noise(Random(seed),lambda t:6000)
-    return lambda t: (ring(t,[(612,.7),(1433,1),(2241,.8),(3672,.6),(5210,.4)],9)+1.4*a(t)*exp(-70*t)
-                      + .9*sin(tau*140*t)*exp(-28*t))
+def struck(x: np.ndarray, length: float = 1.0, lead: float = 0.002) -> np.ndarray:
+    """From the very moment of the strongest blow."""
+    e = level(x, 0.003)
+    top = int(e.argmax())
+    back = e[max(0, top - RATE // 12):top + 1]
+    start = max(0, top - len(back) + int(np.argmax(back > e[top] * 0.3)) - int(lead * RATE))
+    return even(fade(x[start:start + int(length * RATE)], 0.001, length * 0.5))
 
 
-def step(seed, cutoff, body):
-    a = noise(Random(seed),lambda t:cutoff)
-    return lambda t: a(t)*(exp(-46*t)+.45*exp(-((t-.055)*62)**2)) + body*sin(tau*84*t)*exp(-52*t)
+def blows(name: str, file: str, count: int, length: float) -> list[np.ndarray]:
+    """The separate blows inside one long take."""
+    x = pack(name, file)
+    e, found = level(x, 0.01).copy(), []
+    while len(found) < count:
+        top = int(e.argmax())
+        found.append(struck(x[max(0, top - RATE // 10):top + int(length * RATE)], length))
+        e[max(0, top - int(0.6 * RATE)):top + int(0.6 * RATE)] = 0
+    return found
 
 
-def tune(notes, decay=.32):
-    """Plucked strings over a soft drum."""
-    def voice(t):
-        v = 0.
-        for at,f,g in notes:
-            u = t-at
-            if u > 0:
-                v += g*min(1,u*220)*exp(-u/decay)*(sin(tau*f*u)+.4*sin(tau*2.003*f*u)*exp(-4*u)+.2*sin(tau*3*f*u)*exp(-9*u))
-                v += .5*g*sin(tau*(70*u+1.6*(1-exp(-30*u))))*exp(-12*u)
-        return v
-    return voice
+def stack(*layers: tuple) -> np.ndarray:
+    """(sound, gain, seconds late, side) on top of each other."""
+    layers = [(*layer, 0, 0)[:4] for layer in layers]
+    out = np.zeros((max(len(x) + int(late * RATE) for x, _, late, _ in layers), 2))
+    for x, gain, late, side in layers:
+        start = int(late * RATE)
+        out[start:start + len(x)] += pan(x, side) * gain
+    return out
 
 
-def twang(t):
-    a = 220*t+9*(1-exp(-22*t))
-    return (sin(tau*a)+.5*sin(tau*2.01*a))*exp(-19*t)+.7*air(t)*exp(-((t-.05)*24)**2)
+def whoosh(peak: float, length: float, centre: float, width: float = 0.075) -> np.ndarray:
+    """Air cut by a heavy blade: each band is loudest when the edge is fastest, highs only then."""
+    t = np.arange(int(length * RATE)) / RATE
+    out = np.zeros((len(t), 2))
+    for k, ratio in enumerate((0.35, 0.6, 1, 1.7, 2.9, 4.6)):
+        spread = width * (1.7 - 0.22 * k)
+        shape = np.exp(-0.5 * ((t - peak) / np.where(t < peak, spread, spread * 1.35)) ** 2)
+        air = band(random.standard_normal((len(t), 2)), centre * ratio * 0.75, centre * ratio * 1.35)
+        out += even(air) * shape[:, None] * (0.75, 1, 0.9, 0.55, 0.3, 0.16)[k]
+    # the edge crosses in front of the hero
+    side = np.clip((t - peak) / (length * 0.5), -1, 1) * 0.5
+    return even(out) * np.stack([np.sqrt(1 - side), np.sqrt(1 + side)], 1)
 
 
-def grunt(t):
-    f = 168*t-90*t*t
-    throat = sum(sin(tau*k*f)/k*g for k,g in [(1,1),(2,1.3),(3,1.5),(4,.9),(5,.6),(6,.3)])
-    return throat*min(1,t*60)*exp(-9*t)+1.1*air(t)*exp(-16*t)
+def at_peak(x: np.ndarray, peak: float) -> np.ndarray:
+    """x moved so its loudest moment falls at peak."""
+    top = int(level(x, 0.02).argmax())
+    lead = int(peak * RATE) - top
+    x = even(x)
+    return np.concatenate([np.zeros((lead, 2)), x]) if lead > 0 else fade(x[-lead:], 0.02)
 
 
-if __name__ == '__main__':
-    air = noise(Random(5),lambda t:3800)
-    save('swing1',.24,swing(11,2600,.24),.42)
-    save('swing2',.3,swing(12,1900,.3),.46)
-    save('hit1',.3,cut(21,72,.9),.8)
-    save('hit2',.34,cut(22,58,1.2),.86)
-    save('block',.5,clang(31),.6)
-    save('hurt',.3,grunt,.62)
-    save('arrow',.26,twang,.42)
-    save('step_stone',.12,step(41,2100,.5),.24)
-    save('step_grass',.15,step(42,4600,.16),.2)
-    save('alert',.42,tune([(0,196,1),(.09,293.66,1)],.16),.5)
-    low, crack = noise(Random(61),lambda t:900*exp(-3*t)+90), noise(Random(62),lambda t:9000)
-    save('thunder',1.1,lambda t:tanh(9*low(t)*exp(-3.4*t)+3*crack(t)*exp(-34*t)+.5*sin(tau*(46*t+2*(1-exp(-20*t))))*exp(-5*t)),.7)
-    # A cracked temple bell under a rising growl.
-    growl = noise(Random(63),lambda t:420+500*min(1,t*2))
-    save('roar',1.5,lambda t:ring(t,[(98,1),(196.6,.7),(261,.55),(392.8,.35),(523,.2)],1.6)*min(1,t*300)
-         +2.6*growl(t)*sin(pi*min(1,t/1.1))**2*(1+.5*sin(tau*31*t)),.7)
-    breath = noise(Random(64),lambda t:1200+2600*exp(-6*t))
-    save('fire',.5,lambda t:breath(t)*min(1,t*40)*exp(-6*t)*(1+.4*sin(tau*23*t)),.5)
-    save('heal',.7,tune([(0,587.33,1),(.09,739.99,.9),(.18,880,1)],.2),.42)
-    save('win',2.4,tune([(0,293.66,1),(.16,329.63,.9),(.32,440,1),(.48,587.33,1.1),(.8,493.88,.7),(.96,587.33,1.2)],.42),.62)
-    save('lose',2.2,tune([(0,293.66,1),(.3,246.94,1),(.62,220,1),(1.0,146.83,1.3)],.5),.6)
+def drum(n: int = 0) -> np.ndarray:
+    names = find("vsco", r"ethnic/giant/mallet/.*_ff?_")
+    return struck(load(names[n % len(names)]), 0.5)
+
+
+def finish(x: np.ndarray, target: float, room: float = 0.12, seconds: float = 0.7, tail: float = 0.25) -> np.ndarray:
+    """Room, then the loudest 50 ms at the wanted level (dB), then nothing above the ceiling."""
+    x = band(wet(x, room, seconds) if room else x, 35)
+    x = x * 10 ** (target / 20) / level(x, 0.05).max()
+    x = limit(np.tanh(x), 0.89)
+    loud = level(x, 0.02)
+    end = len(x) - int(np.argmax(loud[::-1] > 10 ** (-58 / 20)))
+    return fade(x[:end], 0.0005, min(tail, end / RATE / 2))
+
+
+
+
+def swing1():  # the blade is fastest 0.38 s into a cut, 0.55 s into a heavy one
+    for n, name in enumerate((3, 4, 7, 10)):
+        yield finish(stack((whoosh(0.36, 0.7, 640 + 60 * n, 0.065), 1), (at_peak(band(speed(pack("sword", f"sword.{name}.ogg"), 0.72), 0, 9000), 0.37), 0.3)), -19)
+
+
+def swing2():
+    for n, name in enumerate((1, 2, 9)):
+        yield finish(stack((whoosh(0.52, 1.0, 400 + 40 * n, 0.09), 1), (whoosh(0.54, 0.9, 1100, 0.05), 0.35),
+                           (at_peak(band(speed(pack("sword", f"sword.{name}.ogg"), 0.58), 0, 8000), 0.53), 0.4)), -15.5, 0.2, 1.0)
+
+
+def foe_swing():
+    for n in range(3):
+        yield finish(stack((whoosh(0.07, 0.32, 820 + 90 * n, 0.04), 1), (at_peak(speed(pack("sword", f"sword.{(3, 4, 6)[n]}.ogg"), 0.85), 0.07), 0.2)), -21)
+
+
+def roll():
+    for n in range(2):
+        cloth = pack("rpg", ("cloth-heavy.wav", "cloth.wav")[n])
+        yield finish(stack((whoosh(0.12, 0.45, 420, 0.07), 0.6), (struck(cloth, 0.4), 0.8, 0.03), (struck(pack("rpg", "armor-light.wav"), 0.4), 0.35, 0.16),
+                           (struck(pack("fanto", f"Fantozzi-SandL{n + 1}.flac"), 0.4), 0.7, 0.24), (drum(n) * 0.5, 0.5, 0.25)), -18.5)
+
+
+def hit1():
+    edge = blows("medieval2", "Spear Sabre Blade on Hilt.wav", 5, 0.25)
+    for n, thud in enumerate((13, 14, 17, 23, 28)):
+        yield finish(stack((struck(pack("hits", f"hit{thud}.mp3.flac"), 0.45), 1), (struck(pack("impact", f"qubodupImpactMeat0{n % 2 + 1}.flac"), 0.3), 0.7),
+                           (band(edge[n], 1500), 0.3), (struck(pack("sfx", f"slam_0{(4, 5, 6)[n % 3]}.ogg"), 0.3), 0.35), (speed(drum(n), 1.25), 0.5)), -10.5)
+
+
+def hit2():
+    edge = blows("medieval1", "Axe Spear Blade on Blade.wav", 4, 0.6)
+    for n, thud in enumerate((21, 22, 33, 35)):
+        yield finish(stack((struck(pack("hits", f"hit{thud}.mp3.flac"), 0.55), 1), (struck(pack("impact", "qubodupImpactMeat01.flac"), 0.4), 0.6),
+                           (edge[n], 0.4), (speed(drum(n), 0.8), 0.9), (struck(pack("sfx", f"slam_0{(2, 3, 7, 1)[n]}.ogg"), 0.5), 0.55),
+                           (struck(pack("water", f"slime_0{n + 1}.ogg"), 0.3), 0.22, 0.03)), -7.5, 0.22, 1.1)
+
+
+def block():
+    takes = blows("medieval1", "Axe Norse Sword Blade on Blade.wav", 3, 0.9) + blows("medieval2", "Spear Spear Blade on Blade.wav", 2, 0.9)
+    for n, ring in enumerate(takes):
+        yield finish(stack((ring, 1), (struck(pack("clash", f"sword_clash.{(1, 4, 8, 9, 10)[n]}.ogg"), 0.6), 0.25),
+                           (struck(pack("metalwood", f"wood_slam_0{n % 4 + 1}.ogg"), 0.3), 0.5), (speed(drum(n), 1.4), 0.4)), -12, 0.22, 1.2)
+
+
+def voices(files: list[str], rate: float, target: float, room: float = 0.15):
+    for name in files:
+        x = pack("yell", name + ".wav")
+        e = level(x, 0.02)
+        start = max(0, int(np.argmax(e > e.max() * 0.12)) - 300)
+        end = len(e) - int(np.argmax(e[::-1] > e.max() * 0.06))
+        yield finish(speed(fade(even(band(x[start:end], 90)), 0.004, 0.08), rate), target, room, 0.9)
+
+
+def hurt():
+    for n, voice in enumerate(voices(["1yell2", "1yell4", "1yell13", "1yell14"], 0.88, 0, 0)):
+        yield finish(stack((struck(pack("hits", f"hit{(26, 29, 30, 34)[n]}.mp3.flac"), 0.4), 0.8), (struck(pack("rpg", f"chainmail{n % 2 + 1}.wav"), 0.4), 0.3), (even(voice), 0.75, 0.04)), -12.5)
+
+
+def foe_hurt():
+    yield from voices(["3grunt3", "3grunt4", "3grunt5", "3yell3", "3yell4"], 0.97, -17)
+
+
+def foe_die():
+    yield from voices(["3yell12", "2yell10", "1yell16"], 0.94, -15, 0.25)
+
+
+def boss_hurt():
+    yield from voices(["yell12", "yell7", "yell13"], 0.78, -14, 0.25)
+
+
+def roar():
+    for n, name in enumerate(("yell10", "yell2")):
+        voice = next(voices([name], 0.72, 0, 0))
+        beast = even(speed(loose("monster_roar.wav")[:int(2.6 * RATE)], 1.05))
+        yield finish(stack((even(voice), 1), (even(speed(voice, 0.75)), 0.45), (fade(beast, 0.05, 0.8), 0.5), (drum(n), 0.5)), -9.5, 0.45, 2.2, 0.8)
+
+
+def dragon():
+    beast = even(loose("monster_roar.wav")[:int(5 * RATE)])
+    yield finish(stack((speed(beast, 0.82), 1), (speed(beast, 1.35), 0.4, 0.05, 0.3), (even(speed(pack("creature", "roar_03.ogg"), 0.5)), 0.4, 0.1, -0.3)), -9, 0.5, 2.6, 1.0)
+
+
+def arrow():
+    for n in range(3):
+        string = struck(load(find("vcsl", r"Dan Tranh/Normal/(B1|C#2|D#2)_ff")[n]), 0.12)
+        yield finish(stack((band(string, 0, 2500), 0.6), (struck(pack("metalwood", f"wood_hit_0{(5, 7, 8)[n]}.ogg"), 0.12), 0.5),
+                           (whoosh(0.09, 0.4, 2100 + 250 * n, 0.045), 0.6)), -18)
+
+
+def thunder():
+    rain = loose("rain.ogg")
+    e = level(rain, 0.05)
+    for n in range(3):
+        top = int(e.argmax())
+        e[max(0, top - 9 * RATE):top + 9 * RATE] = 0
+        clap = rain[max(0, top - int(0.05 * RATE)):top + int(2.8 * RATE)]
+        yield finish(stack((even(fade(clap, 0.004, 1.8)), 1), (struck(pack("sfx", "shot_01.ogg"), 0.5), 0.5), (even(speed(pack("sfx", "explosion.ogg"), 0.6)), 0.5),
+                           (speed(drum(n), 0.6), 0.8)), -11, 0.35, 2.4, 1.0)
+
+
+def fire():
+    for n in range(2):
+        flame = fade(loose("fire.wav")[int(0.6 * RATE) + n * RATE // 2:int(1.9 * RATE) + n * RATE // 2], 0.03, 0.7)
+        yield finish(stack((whoosh(0.1, 0.9, 520, 0.09), 1), (even(speed(flame, 1.3)), 0.7), (even(pack("rpg", "magic1.wav")), 0.35), (struck(pack("sfx", f"paper_0{n + 1}.ogg"), 0.4), 0.3)), -13.5, 0.3, 1.4)
+
+
+def heal():
+    chime = load(find("vcsl", r"Gliss_Up_Med_mf")[0])
+    yield finish(stack((struck(pack("rpg", "bottle.wav"), 0.35), 0.5), (even(pack("rpg", "bubble2.wav")), 0.4, 0.12), (even(fade(chime[:int(1.5 * RATE)], 0.01, 0.8)), 0.8, 0.22),
+                       (even(fade(load(find("vsco", r"NepaleseBells/fx_med")[0])[:int(2 * RATE)], 0.002, 1.4)), 0.3, 0.3)), -16.5, 0.4, 2.0, 0.6)
+
+
+def coin():
+    for name in ("coin", "coin2"):
+        yield finish(stack((even(pack("rpg", name + ".wav")), 1), (struck(pack("metalwood", "wood_hammer_01.ogg"), 0.2), 0.4)), -19)
+
+
+def forge():
+    anvil = struck(load(find("vcsl", r"Anvil/Anvil_Hit1_v3")[0]), 1.0)
+    yield finish(stack((anvil, 1), (even(pack("rpg", "sword-unsheathe5.wav")), 0.5, 0.22), (even(pack("rpg", "coin2.wav")), 0.4, 0.1)), -15, 0.3, 1.4)
+
+
+def click():
+    yield finish(struck(load(find("vcsl", r"Woodblock/wood_click_mp")[0]), 0.12), -27, 0.05)
+
+
+def page():
+    for n in (1, 2):
+        yield finish(even(pack("sfx", f"paper_0{n}.ogg")), -29, 0.05)
+
+
+def step_stone():
+    for n in range(6):
+        foot = pack("fanto", f"Fantozzi-Stone{'LR'[n % 2]}{n // 2 + 1}.flac")
+        yield finish(stack((struck(foot, 0.28), 1), (speed(drum(n), 1.7)[:RATE // 6], 0.35), (struck(pack("rpg", "armor-light.wav"), 0.25), 0.14, 0.03)), -28, 0.1)
+
+
+def step_grass():
+    for n in range(6):
+        foot = pack("fanto", f"Fantozzi-Sand{'LR'[n % 2]}{n // 2 + 1}.flac")
+        yield finish(stack((band(struck(foot, 0.3), 0, 6500), 1), (struck(pack("steps", f"leaves0{n % 2 + 1}.ogg"), 0.35), 0.5, 0.02),
+                           (speed(drum(n), 1.7)[:RATE // 6], 0.3), (struck(pack("rpg", "armor-light.wav"), 0.25), 0.12, 0.03)), -28, 0.03)
+
+
+def looped(x: np.ndarray, seconds: float, lap: float = 3) -> np.ndarray:
+    """The end crosses into what came before the start."""
+    size, lap = int(seconds * RATE), int(lap * RATE)
+    x = x[:size + lap]
+    ramp = np.sqrt(np.linspace(0, 1, lap))[:, None]
+    out = x[lap:].copy()
+    out[-lap:] = out[-lap:] * ramp[::-1] + x[:lap] * ramp
+    return out
+
+
+def wind(seconds: float, low: float, high: float) -> np.ndarray:
+    t = np.arange(int(seconds * RATE)) / RATE
+    gust = 0.55 + 0.25 * np.sin(2 * np.pi * t / 11.3) + 0.2 * np.sin(2 * np.pi * t / 4.7 + 1)
+    return even(band(random.standard_normal((len(t), 2)), low, high)) * gust[:, None]
+
+
+def bed(x: np.ndarray, target: float) -> np.ndarray:
+    return limit(x * 10 ** (target / 20) / np.sqrt((x * x).mean()), 0.7)
+
+
+def amb_village():
+    x = loose("birdswind.ogg")
+    yield bed(looped(band(x[20 * RATE:], 120), 20), -35)
+
+
+def amb_field():
+    x = loose("forest.mp3")
+    yield bed(looped(even(band(x[5 * RATE:29 * RATE], 200)) * 0.6 + wind(24, 180, 900) * 0.35, 20), -35)
+
+
+def amb_camp():
+    flame = loose("fire.wav")
+    x = wind(27, 90, 420) * 0.45
+    for start in np.arange(0, 25, 1.6):
+        piece = even(fade(speed(flame, random.uniform(0.85, 1.1)), 0.8, 0.8))[:len(x) - int(start * RATE)]
+        x[int(start * RATE):int(start * RATE) + len(piece)] += piece * 0.35
+    for start in np.sort(random.uniform(0.2, 26, 60)):
+        crack = struck(pack("metalwood", f"wood_cracking_0{random.integers(1, 5)}.ogg"), 0.12) * random.uniform(0.1, 0.5)
+        x[int(start * RATE):int(start * RATE) + len(crack)] += pan(crack, random.uniform(-0.8, 0.8))[:len(x) - int(start * RATE)]
+    yield bed(looped(x, 20), -34)
+
+
+NAMES = [swing1, swing2, foe_swing, roll, hit1, hit2, block, hurt, foe_hurt, foe_die, boss_hurt, roar, arrow, thunder, fire, heal, coin, forge,
+         click, page, step_stone, step_grass, amb_village, amb_field, amb_camp]
+if __name__ == "__main__":
+    for make in NAMES:
+        if len(sys.argv) > 1 and make.__name__ not in sys.argv[1:]:
+            continue
+        for n, x in enumerate(make(), 1):
+            assert np.isfinite(x).all() and np.abs(x).max() <= 0.9, make.__name__
+            name = make.__name__ if make.__name__.startswith("amb_") else f"{make.__name__}_{n}"
+            save(x, name + ".ogg", 1 if name.startswith("amb_") else 5)
+            e = level(x, 0.02)
+            print(f"{name:14} {len(x) / RATE:5.2f} s  peak {np.abs(x).max():.2f} at {np.abs(x).max(1).argmax() / RATE:.2f}  loudest {20 * np.log10(level(x, 0.05).max()):.0f} dB  starts {np.argmax(e > e.max() * 0.2) / RATE:.3f}")

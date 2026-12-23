@@ -431,6 +431,56 @@ func _check_boss() -> void:
 	await _frames(3)
 	_check(battle.engaged and not battle.parley, "The entrance is not repeated")
 
+# Which loops are audible once the fades are over.
+func _heard() -> Array:
+	for i in 120:
+		battle.sound._process(0.05)
+	return battle.sound.LOOPS.filter(func(file: String) -> bool: return battle.sound.players[file].volume_linear > 0)
+
+func _check_sound() -> void:
+	var sound := battle.sound
+	game.story = Main.HUNT
+	game._travel(World.VILLAGE)
+	_check(_heard() == ["music_village", "amb_village"], "The village has its own music: %s" % [_heard()])
+	game._travel(World.CAMP)
+	battle.greeted = true
+	_check(_heard() == ["music_camp", "amb_camp"], "So has the camp")
+	battle.alert()
+	_check(sound.hush > 1.0 and _heard() == ["music_boss", "amb_camp"], "The horns, then the music of the boss")
+	sound.film = true
+	_check(_heard().is_empty(), "The film plays alone")
+	sound.film = false
+	sound.play("lose")
+	sound.track = ""
+	_check(_heard() == ["amb_camp"], "Defeat is quiet")
+	game._travel(World.VILLAGE)
+	_check(sound.hush == 0 and _heard() == ["music_village", "amb_village"], "Waking up at home brings the music back")
+	# Bandits in the field: their own fight music, and the field again once they are beaten.
+	game.story = Main.BANDITS
+	game._travel(World.FIELD)
+	_check(_heard() == ["music_field", "amb_field"], "And the field")
+	battle.alert()
+	_check(_heard() == ["music_battle", "amb_field"], "Bandits are fought to the battle music")
+	battle._win()
+	_check(sound.hush > 1.0 and _heard() == ["music_field", "amb_field"], "After the fanfare the field is calm again")
+	game.story = Main.HUNT
+	game._travel(World.VILLAGE)
+	var takes := {}
+	for i in 12:
+		sound.struck.clear()
+		sound.play("hit1")
+		var take: int = sound.last["hit1"]
+		_check(take != takes.get(i - 1, 0), "No blow sounds like the one before it")
+		takes[i] = take
+	sound.on = false
+	sound.away = true
+	sound._mute()
+	sound.away = false
+	sound._mute()
+	_check(AudioServer.is_bus_mute(0), "Coming back to the tab does not undo the sound switch")
+	sound.on = true
+	_check(not AudioServer.is_bus_mute(0), "Sound on again")
+
 # Opening with the dragon from the gate must not start the fight behind the dialogue.
 func _check_ambush() -> void:
 	game.story = Main.HUNT
@@ -521,6 +571,7 @@ func _run() -> void:
 	await _check_shop()
 	await _check_boss()
 	await _check_ambush()
+	_check_sound()
 	await _check_camera()
 	await _duel(false, 2)
 	await _duel(true, 2)

@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://scripts/ultimate.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/world.gd" id="2"]
 [ext_resource type="PackedScene" path="res://scenes/GuanYu.tscn" id="3"]
-[ext_resource type="AudioStream" path="res://assets/audio/dragon.wav" id="4"]
+[ext_resource type="AudioStream" path="res://assets/audio/music_dragon.ogg" id="4"]
 
 [node name="Ultimate" type="Node3D"]
 script = ExtResource("1")
@@ -33,4 +33,5 @@ omni_range = 4.0
 
 [node name="Score" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("4")
+volume_db = -3.0
 autoplay = true

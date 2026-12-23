@@ -182,7 +182,7 @@ func _strike(delta: float, battle: Battle, hero: Vector3, away: float) -> void:
 		if kind == "Archer":
 			battle.loose(self)
 		else:
-			battle.sound.play("swing2", 0.8)
+			battle.sound.play("foe_swing")
 			if away < stats.reach + 0.3 and facing(hero) < 0.9:
 				battle.strike_hero(position, stats.atk, stats.power)
 	if clock >= figure.animator.get_animation(kind + "_Attack").length:

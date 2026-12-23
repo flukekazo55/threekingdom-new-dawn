@@ -144,6 +144,7 @@ func _rehearse() -> void:
 	cover.add_child(sheet)
 	sheet.add_child(words)
 	AudioServer.set_bus_mute(0, true)
+	battle.sound.asleep = true
 	get_tree().paused = true
 	set_process_input(false)
 	set_process_unhandled_input(false)
@@ -181,6 +182,7 @@ func _rehearse() -> void:
 	visual.reset_pose()
 	camera.make_current()
 	battle.shake = 0
+	await battle.sound.wake()
 	AudioServer.set_bus_mute(0, false)
 	set_process_input(true)
 	set_process_unhandled_input(true)
@@ -373,7 +375,7 @@ func _on_setting(key: String, value: Variant) -> void:
 		"shadows":
 			$Sun.shadow_enabled = value
 		"sound":
-			AudioServer.set_bus_mute(0, not value)
+			battle.sound.on = value
 		"volume":
 			AudioServer.set_bus_volume_linear(0, value / 100.0)
 			if not loading:
@@ -477,6 +479,7 @@ func interact() -> void:
 	page += 1
 	last_line = script_lines[page]
 	hud.show_line(speaker, last_line, page, script_lines.size())
+	battle.sound.play("page")
 
 # The last page was read. Leaving early with Esc settles nothing.
 func _finish_dialog() -> void:
@@ -532,6 +535,7 @@ func _film_boss() -> void:
 	stage.look_at(foot + Vector3(0, 1.12, 0))
 
 func open_menu(title: String) -> void:
+	battle.sound.play("click")
 	_clear_input()
 	get_tree().paused = not title.is_empty()
 	hud.show_menu(title)
@@ -611,6 +615,7 @@ func _play_movie() -> void:
 	film.connect("finished", _end_movie, CONNECT_ONE_SHOT)
 
 func _open_film(area: int, brief: bool) -> void:
+	battle.sound.film = true
 	film = ULTIMATE.instantiate()
 	film.brief = brief
 	film.area = area
@@ -624,6 +629,7 @@ func _open_film(area: int, brief: bool) -> void:
 		film.get_node("Sun").directional_shadow_max_distance = SUN_REACH[quality]
 
 func _close_film() -> void:
+	battle.sound.film = false
 	film.hide()
 	film.queue_free()
 	film = null
