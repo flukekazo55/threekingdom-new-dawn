@@ -1,5 +1,7 @@
 extends Node3D
 
+# Moves and poses of a playable general. Every one shares Guan Yu's skeleton, clip names and timing.
+
 signal began(clip: StringName)
 signal stepped
 
@@ -19,11 +21,18 @@ const SWINGS := {
 # A forced recoil locks out new moves this long.
 const STAGGER := 0.3
 const TRAIL_LIFETIME := 0.145
+const Figure = preload("res://scripts/figure.gd")
+const PATTERN := preload("res://assets/townsfolk/townsfolk_TownPatterns.png")
 const CLOAK_SHADER := preload("res://shaders/cloak.gdshader")
 # Rest positions of the cloak hem: right corner, middle, left corner.
 const HEM := [Vector3(-0.762, 0.24, -0.25), Vector3(-0.12, 0.22, -0.49), Vector3(0.522, 0.24, -0.25)]
 const CLOTH_PULL := 60.0
 const CLOTH_DRAG := 4.6
+
+# Colour of the weapon's trail and of heavy hits.
+@export var hue := Color(0.13, 1.0, 0.7)
+# What his ultimate throws up under every foe: sparks of the dragon, or dust of the broken ground.
+@export var blast := "spark"
 
 @onready var animator: AnimationPlayer = $Model/AnimationPlayer
 @onready var skeleton: Skeleton3D = $Model/General/Skeleton3D
@@ -31,7 +40,7 @@ const CLOTH_DRAG := 4.6
 @onready var heel := skeleton.find_bone("heel")
 @onready var pole := skeleton.find_bone("pole")
 @onready var cape := skeleton.find_bone("cape")
-@onready var cloak: MeshInstance3D = skeleton.get_node("Cloak")
+@onready var cloak: MeshInstance3D = skeleton.get_node_or_null("Cloak")
 
 var action: StringName = &""
 var queued := 0
@@ -43,7 +52,8 @@ var stagger := 0.0
 var hold := 0.0
 var down := false
 var trail := ImmediateMesh.new()
-var trail_paint := StandardMaterial3D.new()
+# Shared, because a freed material takes its shader along: the first swing after a change of hero would freeze to compile it.
+static var trail_paint := StandardMaterial3D.new()
 var samples: Array[Vector3] = []
 var ages: Array[float] = []
 var cloth: Array[ShaderMaterial] = []
@@ -64,6 +74,9 @@ func _ready() -> void:
 	trail_paint.vertex_color_use_as_albedo = true
 	trail_paint.cull_mode = BaseMaterial3D.CULL_DISABLED
 	$BladeTrail.mesh = trail
+	if not cloak:
+		_dress()
+		return
 	cloak.extra_cull_margin = 0.6
 	for i in cloak.mesh.get_surface_count():
 		var paint: BaseMaterial3D = cloak.mesh.surface_get_material(i)
@@ -74,6 +87,16 @@ func _ready() -> void:
 		fabric.set_shader_parameter("metallic", paint.metallic)
 		cloak.set_surface_override_material(i, fabric)
 		cloth.append(fabric)
+
+# Without a cloak he is painted like the townsfolk, whose shader moves hems, hair and tassels.
+func _dress() -> void:
+	var fabric := ShaderMaterial.new()
+	fabric.shader = Figure.CLOTH
+	fabric.set_shader_parameter("pattern", PATTERN)
+	for mesh: MeshInstance3D in skeleton.find_children("*", "MeshInstance3D"):
+		mesh.material_override = fabric
+		mesh.extra_cull_margin = 0.3
+	cloth.append(fabric)
 
 func reset_pose() -> void:
 	gait_phase = 0.0
@@ -173,6 +196,10 @@ func animate(delta: float, distance: float, running: bool, guarding: bool) -> vo
 # and every swing drag the cloth. The shader adds the travelling ripples.
 func _blow_cloak(delta: float) -> void:
 	if delta <= 0:
+		return
+	if not cloak:
+		wind_phase += delta * 4.2
+		cloth[0].set_shader_parameter("phase", wind_phase)
 		return
 	var bone := skeleton.get_bone_global_pose(cape) * skeleton.get_bone_global_rest(cape).affine_inverse()
 	var body := skeleton.global_transform * bone
@@ -275,15 +302,15 @@ func _draw_trail(delta: float) -> void:
 			ages.append(0.0)
 	if ages.size() < 2:
 		return
-	# Tapered jade ribbon with a separate thin, hot cutting edge.
+	# Tapered ribbon with a separate thin, hot cutting edge.
 	for rim in [false, true]:
 		trail.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP, trail_paint)
 		for i in ages.size():
 			var fade := clampf(1.0 - ages[i] / TRAIL_LIFETIME, 0.0, 1.0)
 			var base := samples[i * 2]
 			var tip := samples[i * 2 + 1]
-			var inner := Color(0.02, 0.53, 0.32, fade * 0.08)
-			var outer := Color(0.13, 1.0, 0.7, fade * 0.82)
+			var inner := Color(hue * 0.5, fade * 0.08)
+			var outer := Color(hue, fade * 0.82)
 			if rim:
 				inner = Color(1.0, 0.71, 0.18, fade * 0.8)
 				outer = Color(1.0, 1.0, 0.86, fade)

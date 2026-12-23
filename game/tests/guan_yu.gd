@@ -3,6 +3,7 @@ extends SceneTree
 const Main = preload("res://scripts/main.gd")
 const Save = preload("res://scripts/save.gd")
 const Hero = preload("res://scripts/guan_yu.gd")
+const Heroes = preload("res://scripts/heroes.gd")
 const SCENE := preload("res://scenes/Main.tscn")
 
 var game: Main
@@ -55,18 +56,22 @@ func _check_dragon(dragon: Node3D) -> void:
 	for leg: String in dragon.LEGS:
 		_check(bones.find_bone(leg) >= 0, "Dragon has " + leg)
 
-func _check_skin() -> void:
+# The weapon by name, its tip and its butt, both measured along the pole from between the hands.
+func _check_skin(weapon: String, point: Vector3, butt: float, moves: int) -> void:
 	var skeleton := hero.skeleton
 	var pole := skeleton.find_bone("pole")
 	var left := skeleton.find_bone("hand.L")
 	var right := skeleton.find_bone("hand.R")
 	var cape := skeleton.find_bone("cape")
+	_check(hero.edge >= 0 and hero.heel >= 0, "Trail sockets")
 	_check(cape >= 0 and skeleton.get_bone_parent(cape) == skeleton.find_bone("spine"), "Cloak attached at the shoulders")
 	var feet := [skeleton.find_bone("foot.L"), skeleton.find_bone("foot.R")]
 	_check(skeleton.get_bone_parent(left) == pole and skeleton.get_bone_parent(right) == pole, "Both grips follow the pole")
-	_check(skeleton.get_node("GreenDragon").get_parent() == skeleton, "Guandao uses the player skeleton")
+	_check(skeleton.has_node(weapon), weapon + " uses the player skeleton")
+	hero.reset_pose()
+	var right_grip := skeleton.get_bone_global_pose(pole).affine_inverse() * skeleton.get_bone_global_pose(right).origin
 	var clips := hero.animator.get_animation_list()
-	_check(clips.size() == 15, "Fifteen motions in the Web asset")
+	_check(clips.size() == moves, "%d motions in the Web asset" % moves)
 	var worst_grip := 0.0
 	var worst_edge := 0.0
 	var lowest := INF
@@ -80,12 +85,15 @@ func _check_skin() -> void:
 			var pivot := skeleton.get_bone_global_pose(pole)
 			var a := skeleton.get_bone_global_pose(left).origin
 			var b := skeleton.get_bone_global_pose(right).origin
+			# Zhang Fei lets go with his right hand to shout.
+			if weapon == "SerpentSpear" and clip == "Roar":
+				b = pivot * right_grip
 			worst_grip = maxf(worst_grip, absf(a.distance_to(b) - 0.404))
 			worst_grip = maxf(worst_grip, ((a + b) / 2.0).distance_to(pivot.origin))
 			var tip := skeleton.get_bone_global_pose(hero.edge).origin
-			var expected_tip := pivot * Vector3(1.156, 0.216, 0.0)
+			var expected_tip := pivot * point
 			worst_edge = maxf(worst_edge, tip.distance_to(expected_tip))
-			var spike := pivot.origin + (b - a).normalized() * 0.677
+			var spike := pivot.origin + (b - a).normalized() * butt
 			lowest = minf(lowest, minf(spike.y, tip.y))
 			for foot: int in feet:
 				# Boots leave the ground sole up in the roll.
@@ -219,7 +227,7 @@ func _check_layout(touch: bool) -> void:
 	for screen: Vector2i in [Vector2i(667, 375), Vector2i(844, 340), Vector2i(1280, 720)]:
 		root.size = screen
 		await _frames(3)
-		for page: String in ["ตั้งค่า", "สถานะ", "แผนที่", "ฝึกง้าว", "ร้านค้า"]:
+		for page: String in ["ตั้งค่า", "สถานะ", "แผนที่", "ฝึกท่า", "เลือกขุนพล", "ร้านค้า"]:
 			hud.show_shop(game.battle, "ทดสอบ")
 			game.open_menu(page)
 			await _frames(2)
@@ -235,7 +243,7 @@ func _run() -> void:
 	root.add_child(game)
 	await _frames(4)
 	hero = game.visual
-	_check_skin()
+	_check_skin("GreenDragon", Vector3(1.156, 0.216, 0.0), 0.677, 15)
 	await _frames(12)
 	_check(hero.animator.current_animation == "Idle", "Starts idle")
 	Input.action_press("move_up")
@@ -346,13 +354,14 @@ func _run() -> void:
 	_menu_move(&"Movie").pressed.emit()
 	await _frames(430)
 	_check(game.film != null and game.film.get_node("Hero").action == &"Skill", "Ultimate in progress")
-	_check_dragon(game.film.dragon)
+	_check_dragon(game.film.spirit)
 	await _frames(320)
 	_check(not paused and game.film == null and game.camera.current and game.world.visible, "Natural completion")
 	_press(&"swing")
 	_check(hero.action == &"Attack", "Input after cutscene")
 	await _frames(120)
 	await _check_cloak()
+	await _check_zhang_fei()
 	print("Guan Yu: %d checks, %d failures" % [count,failures])
 	game.queue_free()
 	await process_frame
@@ -361,6 +370,82 @@ func _run() -> void:
 	OS.delay_msec(120)
 	await process_frame
 	quit(1 if failures else 0)
+
+func _check_zhang_fei() -> void:
+	var hud := game.hud
+	var old := hero
+	game.open_menu("สถานะ")
+	_check(hud.swap.visible, "The status page leads to the generals")
+	hud.swap.pressed.emit()
+	_check(paused and hud.cast.visible and hud.cast.get_child_count() == 2 and hud.cast.get_child(0).chosen, "Two generals to choose from")
+	game.world.area = game.World.FIELD
+	hud.cast.get_child(1).pressed.emit()
+	_check(game.visual == old and hud.who == Heroes.GUAN_YU, "No change of general away from the village")
+	game.world.area = game.World.VILLAGE
+	hud.cast.get_child(1).pressed.emit()
+	await _frames(2)
+	hero = game.visual
+	_check(not paused and hero != old and not is_instance_valid(old) and game.battle.visual == hero, "Zhang Fei steps in")
+	_check(game.player.find_children("*", "Skeleton3D", true, false).size() == 1, "Only one general stands there")
+	_check(hud.stats.text.contains("เตียวหุย") and _menu_move(&"Skill").text == "ทวนพายุหมุน" and hud.goods["blade"].caption == "ลับคมทวน", "Names follow the general")
+	_check_skin("SerpentSpear", Vector3(1.5, 0.1, 0.0), 0.8, 16)
+	var stirred := hero.wind_phase
+	_press(&"combo")
+	var played: Array[StringName] = []
+	var trail := false
+	for i in 170:
+		if hero.action != &"" and not hero.action in played:
+			played.append(hero.action)
+		trail = trail or hero.trail.get_surface_count() > 0
+		await physics_frame
+	_check(played == Hero.COMBO and hero.action == &"" and trail, "Thrust, sweep and slam in one combo")
+	_check(hero.wind_phase > stirred, "Hair and hems stir")
+	# The whirl reaches every side of him.
+	_press(&"skill")
+	var sides := {}
+	for i in 100:
+		var blade := hero.blade()
+		if blade:
+			var way := blade[1] - blade[0]
+			sides[posmod(roundi(atan2(way.x, way.z) / (PI / 4)), 8)] = true
+		await physics_frame
+	_check(sides.size() == 8 and hero.action == &"", "The whirl covers all eight sides: %d" % sides.size())
+	game.story = game.REPORT
+	game.player.position = Vector3(game.World.KEEPER) + Vector3(1.2, 0, 0.9)
+	for i in 3:
+		game.interact()
+	_check(game.last_line.contains("ท่านเตียวหุย"), "The keeper knows his name: " + game.last_line)
+	game._end_dialog()
+	_press(&"cinematic")
+	await _frames(385)
+	var film := game.film
+	_check(film != null and film.who == Heroes.ZHANG_FEI and film.hero.action == &"Roar" and film.hero.position.y > 0.05, "He leaps for the stamp")
+	await _frames(110)
+	_check(film.hero.action == &"Roar" and is_zero_approx(film.hero.position.y) and film.spirit.visible, "He shouts with both feet on the ground")
+	var tallest := func(t: float) -> float: return range(40).map(func(i: int) -> float: return film.spirit.grown(i, t)).max()
+	_check(tallest.call(6.4) == 0.0 and tallest.call(8.0) < 0.3 and tallest.call(8.8) > 0.95, "The shout, not the stamp, throws up the rocks")
+	_check(tallest.call(9.7) == 0.0, "The rocks sink again")
+	await _frames(110)
+	_check(film.hero.action == &"Victory" and not film.spirit.visible, "He ends in triumph on whole ground")
+	await _frames(150)
+	_check(game.film == null and not paused, "His film ends by itself")
+	# A machine at 14 frames a second still sees every move.
+	game._play_movie()
+	game.film.set_process(false)
+	var seen := {}
+	while game.film and not game.film.done:
+		game.film._process(0.07)
+		seen[game.film.hero.action if game.film else &""] = true
+	_check(seen.has(&"Skill") and seen.has(&"Attack") and seen.has(&"Roar") and seen.has(&"Victory"), "No move is lost on a slow machine: %s" % [seen.keys()])
+	await _frames(3)
+	_check(Save.new().read().get("hero") == 1.0, "The choice is saved")
+	game._cast(Heroes.GUAN_YU)
+	game._load(Save.new().read())
+	_check(hud.who == Heroes.ZHANG_FEI and game.visual.skeleton.has_node("SerpentSpear"), "A save brings him back")
+	game._load({"level": 2.0})
+	_check(hud.who == Heroes.GUAN_YU and game.visual.skeleton.has_node("GreenDragon"), "An older save plays Guan Yu")
+	game._load({"hero": 99.0})
+	_check(hud.who == Heroes.ZHANG_FEI, "An unknown general falls back to one that exists")
 
 func _check_residents() -> void:
 	var world := game.world

@@ -1,37 +1,61 @@
 extends Node3D
 
 signal finished
-const Spirit = preload("res://scripts/dragon_spirit.gd")
+const Heroes = preload("res://scripts/heroes.gd")
 const Hero = preload("res://scripts/guan_yu.gd")
 const City = preload("res://scripts/world.gd")
 const DURATION := 12.0
+const STAMP := Heroes.Quake.STAMP
 const DUSK := {
-	"zenith": [Color("5a6fa8"), Color("0b1a35")], "horizon": [Color("ffc48a"), Color("1d5a63")],
-	"peaks": [Color("8a5a72"), Color("0d2c3c")], "cloud_lit": [Color("ffd9ae"), Color("3f8f8c")],
-	"cloud_shade": [Color("c07a86"), Color("12304a")], "sun_glow": [Color("ffb060"), Color("1f7a68")],
+	"zenith": Color("5a6fa8"), "horizon": Color("ffc48a"), "peaks": Color("8a5a72"),
+	"cloud_lit": Color("ffd9ae"), "cloud_shade": Color("c07a86"), "sun_glow": Color("ffb060"),
 }
-@onready var hero: Hero = $Hero
+# When each general starts which move.
+const ACTS: Array[Array] = [
+	[[2.72, &"Combo"], [5.5, &"Skill"], [9.62, &"Victory"]],
+	# A whirl, a thrust at the viewer, then the shout of Changban bridge: he leaps, stamps at 6.57 and lets go at 8.13.
+	[[2.72, &"Skill"], [4.4, &"Attack"], [5.4, &"Roar"], [9.75, &"Victory"]],
+]
+# What the sky turns into while each general's power gathers, then its light, its haze and the flash of the blow.
+const NIGHT: Array[Dictionary] = [
+	{"zenith": Color("0b1a35"), "horizon": Color("1d5a63"), "peaks": Color("0d2c3c"), "cloud_lit": Color("3f8f8c"), "cloud_shade": Color("12304a"),
+		"sun_glow": Color("1f7a68"), "light": Color(0.12, 1, 0.7), "haze": Color("0e4d60"), "flash": Color(0.73, 1, 0.92)},
+	{"zenith": Color("4b3a44"), "horizon": Color("e0a45c"), "peaks": Color("6e4a3c"), "cloud_lit": Color("d9a86c"), "cloud_shade": Color("5a4240"),
+		"sun_glow": Color("ffc070"), "light": Color(1, 0.62, 0.25), "haze": Color("a87a4e"), "flash": Color(1, 0.95, 0.82)},
+]
+var who := Heroes.GUAN_YU
+var hero: Hero
 @onready var view: Camera3D = $Camera
 @onready var city: City = $City
-var dragon := Spirit.new()
+var spirit: Node3D
 var elapsed := 0.0
 var curtain := ColorRect.new()
 var done := false
 var cue := 0
-# In battle only the dragon's release is played, out in the field.
+# In battle only the release is played, out in the field.
 var brief := false
+# The player switched camera shake off.
+var steady := false
 var area := City.VILLAGE
 var center := Vector3(0, 0, 5.0)
 var ending := DURATION
 
 func _ready() -> void:
+	hero = Heroes.CAST[who].scene.instantiate()
+	hero.name = "Hero"
+	add_child(hero)
+	spirit = Heroes.CAST[who].spirit.new()
+	$Blade.stream = Heroes.CAST[who].sound
+	$Blade.play()
+	$Jade.light_color = NIGHT[who].light
 	city.load_area(area)
 	if brief:
 		# Clear of the field gate and the war banner.
 		center = Vector3(0.6, 0, 3.3)
 		elapsed = 5.3
 		ending = 9.7
-		cue = 1
+		while ACTS[who][cue][0] < elapsed:
+			cue += 1
 		$Score.play(elapsed)
 		$Blade.play(elapsed)
 	else:
@@ -41,9 +65,9 @@ func _ready() -> void:
 			if actor.start != actor.finish:
 				actor.hide()
 	hero.position = center
-	add_child(dragon)
-	dragon.position = center
-	dragon.hide()
+	add_child(spirit)
+	spirit.position = center
+	spirit.hide()
 	var sky := Environment.new()
 	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	sky.ambient_light_color = Color("9cb6cd")
@@ -73,8 +97,50 @@ func _shot(eye: Vector3, aim: Vector3, fov: float) -> void:
 	view.look_at(center + aim)
 	view.fov = fov
 
+func _shout_camera(t: float) -> void:
+	view.h_offset = 0.0
+	view.v_offset = 0.0
+	if t < 2.15:
+		# Boots first, from the ground.
+		var u := smoothstep(0, 2.15, t)
+		_shot(Vector3(-0.95, 0.16, 2.5).lerp(Vector3(-0.6, 0.3, 2.35), u), Vector3(0, 0.45 + 0.35 * u, 0), 44)
+	elif t < 2.72:
+		_shot(Vector3(-0.32 + (t - 2.15) * 0.25, 1.12, 1.35), Vector3(0, 1.05, 0), 27)
+	elif t < 4.32:
+		# The whirl from above.
+		var u := (t - 2.72) / 1.6
+		_shot(Vector3(2.6 - 1.6 * u, 3.3 - 0.7 * u, 3.0), Vector3(0, 0.6, 0), 42)
+	elif t < 5.4:
+		# The thrust comes at the lens.
+		_shot(Vector3(-0.45, 0.62, 3.5 - 0.25 * (t - 4.32)), Vector3(0.1, 0.85, 0), 40)
+	elif t < STAMP:
+		var u := (t - 5.4) / (STAMP - 5.4)
+		_shot(Vector3(-1.5 + 0.3 * u, 0.14, 2.9), Vector3(0, 0.75 + 0.75 * sin(PI * smoothstep(0.35, 1.0, u)), 0), 50)
+	elif t < 7.2:
+		_shot(Vector3(-0.75, 0.24, 3.0 - 0.3 * (t - STAMP)), Vector3(0.05, 0.62, 0), 42)
+	elif t < 8.12:
+		var u := smoothstep(7.2, 8.12, t)
+		_shot(Vector3(-0.75, 0.86, 2.5).lerp(Vector3(-0.35, 0.98, 1.6), u), Vector3(0, 0.98, 0), 38)
+	elif t < 8.8:
+		# Blown back by the voice.
+		var u := 1.0 - exp(-(t - 8.12) * 7.0)
+		_shot(Vector3(-0.35, 0.98, 1.6).lerp(Vector3(-0.7, 0.7, 4.1), u), Vector3(0, 1.0, 0), 38 + 12 * u)
+	elif t < 9.7:
+		var u := (t - 8.8) / 0.9
+		_shot(Vector3(-1.9 + 0.5 * u, 3.3 + 0.2 * u, 3.7), Vector3(0, 0.3, 0), 56)
+	else:
+		var u := smoothstep(9.7, 12.0, t)
+		_shot(Vector3(-1.5 + 0.5 * u, 0.4, 2.9 - 0.3 * u), Vector3(0, 0.88, 0), 40)
+	if not steady:
+		var jolt := 0.06 * exp(-(t - STAMP) * 6.0) if t >= STAMP else 0.0
+		jolt += 0.006 * smoothstep(7.3, 8.1, t) * (1.0 - smoothstep(9.0, 9.6, t)) + (0.07 * exp(-(t - 8.13) * 3.0) if t >= 8.13 else 0.0)
+		view.h_offset = jolt * sin(t * 71.0)
+		view.v_offset = jolt * sin(t * 93.0 + 1.0)
+
 func _camera(t: float) -> void:
-	if t < 2.4:
+	if who == Heroes.ZHANG_FEI:
+		_shout_camera(t)
+	elif t < 2.4:
 		var u := smoothstep(0, 2.7, t)
 		_shot(Vector3(-1.23, 2.15, 4.6).lerp(Vector3(-0.36, 0.87, 2.78),u), Vector3(0, 0.87, 0), 43-4*u)
 	elif t < 3.0:
@@ -100,40 +166,39 @@ func _camera(t: float) -> void:
 	$Sun.light_energy = 1.5-1.05*charge
 	view.environment.ambient_light_energy = 0.62-0.22*charge
 	view.environment.fog_density = 0.006 + 0.03*charge
-	view.environment.fog_light_color = Color("ffb079").lerp(Color("0e4d60"),charge)
-	# The evening sky turns to jade night while the dragon gathers, and the lanterns take over.
+	view.environment.fog_light_color = Color("ffb079").lerp(NIGHT[who].haze, charge)
+	# The evening sky darkens while the spirit gathers, and the lanterns take over.
 	city.art.skin.set_shader_parameter("glow", 1.0 + 1.8 * charge)
 	for paint: String in DUSK:
-		city.sky.set_shader_parameter(paint, DUSK[paint][0].lerp(DUSK[paint][1], charge))
-	curtain.color = Color(0.73,1,0.92,burst*0.58) if burst > 0.01 else Color(0.012,0.023,0.044,1.0-smoothstep(0,0.41,t)+smoothstep(ending-0.76,ending-0.02,t))
+		city.sky.set_shader_parameter(paint, DUSK[paint].lerp(NIGHT[who][paint], charge))
+	curtain.color = Color(NIGHT[who].flash, burst*0.58) if burst > 0.01 else Color(0.012,0.023,0.044,1.0-smoothstep(0,0.41,t)+smoothstep(ending-0.76,ending-0.02,t))
 
 func _process(delta: float) -> void:
 	var t := elapsed
 	if t >= ending:
 		finish()
 		return
-	# Slow the raised blade, release at 8.16 seconds, then settle.
+	# Guan Yu slows the raised blade, releases at 8.16 seconds, then settles.
 	var speed := 1.0
 	if t < 2.18:
 		hero.position.z = center.z - 1.6 + t * 1.6 / 2.18
 		hero.animate(delta, delta*1.6/2.18, false, false)
 	else:
 		hero.position = center
-		if t >= 2.72 and cue == 0:
-			cue += 1
-			hero.perform(&"Combo")
-		if t >= 5.5 and cue == 1:
-			cue += 1
-			hero.perform(&"Skill")
-		if t >= 5.5 and t < 7.8:
+		if cue < ACTS[who].size() and t >= ACTS[who][cue][0]:
+			hero.perform(ACTS[who][cue][1])
+			# Slow machines overshoot the last move, which must end before the triumph can start.
+			if ACTS[who][cue][1] != &"Victory" or hero.action == &"Victory":
+				cue += 1
+		if who == Heroes.ZHANG_FEI:
+			var leap := clampf((t - 5.85) / (STAMP - 5.85), 0.0, 1.0)
+			hero.position.y = center.y + 0.85 * sin(PI * pow(leap, 1.25))
+		elif t >= 5.5 and t < 7.8:
 			speed = 0.264
 		elif t >= 7.8 and t < 8.36:
 			speed = 0.75
-		if t >= 9.62 and cue == 2:
-			cue += 1
-			hero.perform(&"Victory")
 		hero.animate(delta*speed,0,false,false)
-	dragon.display(t)
+	spirit.display(t)
 	_camera(t)
 	if OS.has_feature("movie"):
 		# Keep capturing when the desktop window is occluded.

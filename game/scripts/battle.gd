@@ -91,6 +91,9 @@ func _ready() -> void:
 func setup(where: World, body: CharacterBody3D, hero: GuanYu) -> void:
 	world = where
 	player = body
+	wear(hero)
+
+func wear(hero: GuanYu) -> void:
 	visual = hero
 	visual.began.connect(_began)
 	visual.stepped.connect(func() -> void: sound.play("step_stone" if world.area == World.VILLAGE else "step_grass"))
@@ -296,10 +299,10 @@ func _wound(foe: Bandit, power: float, blocked: bool, push: Vector3, pause: floa
 	else:
 		sound.play("hit2" if power > 1.2 else "hit1")
 		sound.play("boss_hurt" if foe == boss else "foe_hurt" if foe.alive() else "foe_die")
-		burst("spark", at, Color("ffd27a") if power < 1.2 else Color("7dffcf"), 18 if power > 1.2 else 12, 4.6)
+		burst("spark", at, Color("ffd27a") if power < 1.2 else visual.hue.lightened(0.4), 18 if power > 1.2 else 12, 4.6)
 		number(top, str(amount), Color("ffd84f") if power > 1.2 else Color.WHITE, 1.2 if power > 1.2 else 1.0)
 
-# The dragon falls on every enemy once.
+# The spirit of the weapon falls on every enemy once.
 func dragon() -> void:
 	visual.reset_pose()
 	safe = 1.0
@@ -308,7 +311,11 @@ func dragon() -> void:
 		if foe.alive():
 			var push := (foe.position - player.position) * Vector3(1, 0, 1)
 			_wound(foe, DRAGON_POWER, false, push.normalized() * 6.0, 0.12)
-			burst("spark", foe.position + Vector3.UP * 0.5, Color("55ffbe"), 30, 6.0)
+			if visual.blast == "dust":
+				burst("dust", foe.position + Vector3.UP * 0.2, Color("d9b27c"), 26, 5.0)
+				burst("spark", foe.position + Vector3.UP * 0.3, visual.hue, 10, 4.0)
+			else:
+				burst("spark", foe.position + Vector3.UP * 0.5, visual.hue.lightened(0.25), 30, 6.0)
 	sound.play("hit2", 0.8)
 
 # --- the bandits strike ---------------------------------------------------------------

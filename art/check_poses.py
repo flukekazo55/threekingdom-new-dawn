@@ -4,25 +4,29 @@ import numpy as np
 
 scene = bpy.context.scene
 rig = bpy.data.objects['General']
-objects = [bpy.data.objects[name] for name in ('GuanYu', 'Cloak', 'GreenDragon')]
-assert bpy.data.images['JadeAndGold'].packed_file, 'Missing packed atlas'
-assert len(bpy.data.actions) == 15, 'Incomplete motion library'
+BUDGETS = {'GuanYu': 8000, 'Cloak': 1500, 'GreenDragon': 2400, 'ZhangFei': 23000, 'SerpentSpear': 4600}
+objects = [bpy.data.objects[name] for name in BUDGETS if name in bpy.data.objects]
+# Zhang Fei is painted by the shader of the townsfolk, has soft joints and one more clip.
+fei = 'ZhangFei' in bpy.data.objects
+assert fei or bpy.data.images['JadeAndGold'].packed_file, 'Missing packed atlas'
+assert len(bpy.data.actions) == (16 if fei else 15), 'Incomplete motion library'
 positions = {}
 for obj in objects:
-    assert all(len(v.groups) == 1 and abs(v.groups[0].weight - 1) < .001
+    assert all((fei or len(v.groups) == 1) and abs(sum(g.weight for g in v.groups) - 1) < .001
                for v in obj.data.vertices), f'Invalid skin weights on {obj.name}'
     obj.data.calc_loop_triangles()
     triangles = len(obj.data.loop_triangles)
-    budget = {'GuanYu': 8000, 'Cloak': 1500, 'GreenDragon': 2400}[obj.name]
+    budget = BUDGETS[obj.name]
     assert 0 < triangles <= budget, f'{obj.name} has {triangles} triangles (budget {budget})'
     print(obj.name, triangles, 'triangles')
     positions[obj.name] = np.empty((len(obj.data.vertices), 3), dtype=np.float32)
 
 # Test the actual steel in bind space. The blade and trail sockets share the pole transform.
-weapon = bpy.data.objects['GreenDragon']
+weapon = bpy.data.objects['SerpentSpear' if fei else 'GreenDragon']
 pole_group = weapon.vertex_groups['pole'].index
 steel = [v.co for v in weapon.data.vertices if v.groups[0].group == pole_group]
-for socket in ('edge', 'heel'):
+# The heel of the wavy spear is only where its trail begins, inside the golden head.
+for socket in ('edge',) if fei else ('edge', 'heel'):
     tip = rig.data.bones[socket].head_local
     assert min((v-tip).length for v in steel) < .0001, f'{socket} socket misses the blade'
 

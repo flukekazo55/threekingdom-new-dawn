@@ -1,5 +1,6 @@
 """Model and render the interface icons, then pack them in one sheet for Godot.
 blender -b art/guan_yu.blend --python-exit-code 1 -P art/icons.py
+With art/zhang_fei.blend it makes the pictures that differ for Zhang Fei.
 Add -- NAME NAME to try a few: they go to .ai/tmp/icons and leave the sheet alone.
 """
 from math import cos, pi, sin
@@ -20,6 +21,14 @@ ORDER = ['attack', 'skill', 'guard', 'dodge', 'dragon', 'potion',
          'blade', 'armor', 'pouch', 'gold', 'hero', 'map',
          'dummy', 'gear', 'heart', 'mask', 'salute', 'victory',
          'ready', 'hit', 'defeat']
+
+ZHANG = 'ZhangFei' in bpy.data.objects
+if ZHANG:
+    # The order of SPEAR_ORDER in game/scripts/icons.gd.
+    ORDER = ['attack', 'skill', 'quake', 'blade', 'hero', 'salute', 'victory', 'ready', 'hit', 'defeat']
+    SHEET, COLUMNS = SHEET.with_name('icons_zhang_fei.png'), 5
+# Depth of the face, its bulge and half its width.
+FACE = (.012, .228, .262) if ZHANG else (.028, .199, .205)
 
 scene = bpy.context.scene
 for obj in scene.objects:
@@ -242,8 +251,8 @@ def carve(source, keep, move):
 
 
 def guandao(at=(0, 0, 0), angle=pi / 4, size=1., reach=.62, flip=False):
-    """The head of Guan Yu's own blade. The shaft points along `angle` from the X axis."""
-    source = bpy.data.objects['GreenDragon']
+    """The head of the general's own weapon. The shaft points along `angle` from the X axis."""
+    source = bpy.data.objects['SerpentSpear' if ZHANG else 'GreenDragon']
     points = np.array([v.co for v in source.data.vertices])
     middle = points.mean(0)
     _, _, axes = np.linalg.svd(points - middle)
@@ -263,8 +272,29 @@ def guandao(at=(0, 0, 0), angle=pi / 4, size=1., reach=.62, flip=False):
     return carve(source, lambda v: axes[0] @ (np.array(v.co) - middle) > top - reach, move)
 
 
+def zhang(mood):
+    """Zhang Fei's head. A mood replaces his eyes, brows and mouth."""
+    source = bpy.data.objects['ZhangFei']
+    mesh = source.data
+    names = {g.index: g.name for g in source.vertex_groups}
+    gone = set()
+    if mood:
+        for part in islands(mesh):
+            spots = [mesh.vertices[i].co for i in part]
+            if (all(.003 < abs(p.x) < .25 and .98 < p.z < 1.23 and p.y < -.04 for p in spots) and len(spots) < 60) or all(abs(p.x) < .1 and .84 < p.z < .938 and p.y < -.15 for p in spots):
+                gone.update(part)
+
+    def keep(v):
+        bone = names[max(v.groups, key=lambda g: g.weight).group]
+        return v.index not in gone and (bone in ('head', 'beard', 'scarf') or not mood and bone[:4] == 'eye.')
+    # His face sits higher than Guan Yu's, for whom the moods are drawn.
+    carve(source, keep, lambda p: Vector((p.x, p.y, p.z - 1.05)) * 2.75)
+
+
 def general(mood):
-    """Guan Yu's head with a shorter beard. A mood replaces his brows and eyelids."""
+    if ZHANG:
+        return zhang(mood)
+    # Guan Yu's head with a shorter beard. A mood replaces his brows and eyelids.
     source = bpy.data.objects['GuanYu']
     mesh = source.data
     names = {g.index: g.name for g in source.vertex_groups}
@@ -295,7 +325,7 @@ def general(mood):
 
 def spot(x, z, out=0.):
     """A place on the front of that face, in the face's own measure."""
-    return Vector((x, -(.028 + .199 * max(0, 1 - (x / .205) ** 2) ** .5 + out), z - 1.01)) * 2.75
+    return Vector((x, -(FACE[0] + FACE[1] * max(0, 1 - (x / FACE[2]) ** 2) ** .5 + out), z - 1.01)) * 2.75
 
 
 def stroke(points, width, material=INK, out=.008):
@@ -312,7 +342,7 @@ def eye(side, look=(0, 0)):
 def laugh(wide=.062, tall=.062, top=.862):
     """An open mouth in front of the beard."""
     shape = [(-wide, top), (0, top + .004), (wide, top), (wide * .72, top - tall * .7), (0, top - tall), (-wide * .72, top - tall * .7)]
-    y = -.262 * 2.75
+    y = -(sum(FACE[:2]) + .035) * 2.75
     plate([(x * 2.75, (z - 1.01) * 2.75) for x, z in shape], .06, CRIMSON, at=(0, y, 0), bevel=.025)
     ball((0, y - .02, (top - tall * .72 - 1.01) * 2.75), (wide * 1.3, .03, tall * .7), paint('ff8f86', 0, .3))
 
@@ -324,7 +354,7 @@ def attack():
 
 
 def skill():
-    for r, thick, at, colour in [(1.02, .24, 0, JADE), (.7, .18, -.14, MINT)]:
+    for r, thick, at, colour in [(1.02, .24, 0, RED if ZHANG else JADE), (.7, .18, -.14, FIRE if ZHANG else MINT)]:
         n = 40
         a = [-.75 + i * 2.5 / n for i in range(n + 1)]
         outer = [(r * cos(t), r * sin(t)) for t in a]
@@ -366,13 +396,13 @@ def dodge():
 
 
 def dragon():
-    path = str(ROOT / 'art/jade_dragon.blend')
-    if 'JadeDragon' not in bpy.data.objects:
-        with bpy.data.libraries.load(path) as (_, there):
-            there.objects = ['JadeDragon']
-    source = bpy.data.objects['JadeDragon']
+    name, file = 'JadeDragon', 'jade_dragon'
+    if name not in bpy.data.objects:
+        with bpy.data.libraries.load(str(ROOT / f'art/{file}.blend')) as (_, there):
+            there.objects = [name]
+    source = bpy.data.objects[name]
     names = {g.index: g.name for g in source.vertex_groups}
-    allowed = {'head', 'jaw', 'spine_00', 'spine_01'}
+    allowed = {'head', 'jaw'} | {f'spine_{i:02}' for i in range(2)}
 
     def keep(v):
         return bool(v.groups) and names[max(v.groups, key=lambda g: g.weight).group] in allowed
@@ -391,6 +421,20 @@ def dragon():
     carve(source, keep, move)
     ball((.62, -1.2, -.72), .24, FIRE)
     ring((.62, -1.2, -.72), .3, .035, GOLD)
+
+
+def quake():
+    """Spikes of rock break out of the ground, and the shout rings out above them."""
+    rock, shade = paint('ead3ab', 0, .6), paint('a98a72', 0, .6)
+    for x, high, wide, lean, y, colour in [(-.62, .95, .2, -.42, .1, shade), (.62, 1.0, .2, .42, .1, shade), (-.3, 1.3, .24, -.18, -.08, rock),
+                                           (.34, 1.22, .24, .2, -.08, rock), (0, 1.62, .27, .02, -.3, rock)]:
+        plate([(-wide, 0), (-wide * .8, high * .55), (-wide * .1, high), (wide * .55, high * .62), (wide, 0)], .3, colour, at=(x, y, -.82), bevel=.07, curved=False, turn=(0, lean, 0))
+    # The split ground glows between the feet of the rocks.
+    plate([(-1.02, -.8), (-.6, -.7), (-.3, -.78), (0, -.68), (.34, -.78), (.62, -.7), (1.02, -.8), (.5, -.98), (.18, -.9), (-.1, -1.02), (-.5, -.92)], .5, FIRE, at=(0, -.3, 0), bevel=.05, curved=False)
+    for r, thick, colour in [(.3, .05, CREAM), (.56, .065, GOLD), (.84, .075, RED)]:
+        n = 16
+        arc = [(r * sin(a), .3, .18 + r * cos(a)) for a in [(-.33 + .66 * i / n) * pi for i in range(n + 1)]]
+        tube(arc, [thick * min(1, .25 + 3 * min(i, n - i) / n) for i in range(n + 1)], colour)
 
 
 GOURD = [(.02, -.92), (.36, -.9), (.6, -.72), (.69, -.42), (.6, -.12), (.38, .08), (.27, .19), (.33, .32), (.41, .48), (.38, .66), (.24, .8), (.14, .88), (.13, 1.0), (.02, 1.0)]
@@ -561,8 +605,8 @@ def salute():
         ball((-.12 + i * .095, -1.18, -.55 + .02 * (i % 2)), (.06, .07, .13), SKIN)
     ball((.24, -1.02, -.6), (.1, .2, .27), SKIN, turn=(0, .25, 0))
     for s in (-1, 1):
-        rod((s * .3, -.9, -.72), (s * .72, -.7, -.98), .19, paint('2f8a55', 0, .4), .27)
-        ring((s * .33, -.89, -.74), .17, .05, GOLD, turn=(0, s * 1.0, 0))
+        rod((s * .3, -.9, -.72), (s * .72, -.7, -.98), .19, SKIN if ZHANG else paint('2f8a55', 0, .4), .27)
+        ring((s * .33, -.89, -.74), .17, .05, RED if ZHANG else GOLD, turn=(0, s * 1.0, 0))
 
 
 def victory():
@@ -578,7 +622,7 @@ def ready():
     for s in (-1, 1):
         eye(s)
         stroke([(s * .028, 1.022), (s * .09, 1.05), (s * .165, 1.078)], .05, out=.02)
-    y = -.262 * 2.75
+    y = -(sum(FACE[:2]) + .035) * 2.75
     plate([(-.17, -.4), (.17, -.4), (.15, -.51), (-.15, -.51)], .08, WHITE, at=(0, y, 0), bevel=.025, curved=False)
     for x in (-.08, 0, .08):
         rod((x, y - .045, -.42), (x, y - .045, -.49), .008, INK)
@@ -603,7 +647,7 @@ def defeat():
         for d in (-1, 1):
             stroke([(s * .095 - .036, .985 - d * .032), (s * .095, .985), (s * .095 + .036, .985 + d * .032)], .03)
         stroke([(s * .05, 1.062), (s * .1, 1.052), (s * .155, 1.022)], .028)
-    y = -.262 * 2.75
+    y = -(sum(FACE[:2]) + .035) * 2.75
     tube([(-.14, y, -.5), (-.05, y, -.42), (.05, y, -.5), (.14, y, -.43)], .03, INK)
     # His strength drifts off.
     ball((.74, -.4, .66), (.2, .16, .22), WHITE)

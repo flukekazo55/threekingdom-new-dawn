@@ -61,11 +61,15 @@ def bend(a,b,length,hint):
     return (a+b)*.5 + normal.normalized() * sqrt(max(.0005, length**2 - (a-b).length_squared*.25))
 
 
-# Key poses: frame, shaft elevation, pole height, torso yaw, lean, crouch, pole yaw, side shift.
+# Key poses: frame, shaft elevation, pole height, torso yaw, lean, crouch, pole yaw, side shift,
+# then optionally a step forward and a turn of the whole body. Another hero replaces entries before baking.
 BLADE_LIMITS = ((-.677,0,0),(.27,-.092,0),(.27,.092,0),(.636,-.079,0),(.884,-.088,0),(.984,-.08,0),
                 (1.032,-.06,0),(1.072,-.024,0),(1.102,.024,0),(1.156,.216,0),(.798,.18,0))
 HOME = (34,.647,-9,0,0,6,.036)
 READY = (18,.514,-17,6,-.045,-4,.022)
+# Where the right hand goes when it lets go of the shaft: frame, how far it has let go, a point in front of the chest.
+FREE = {}
+CUTS = ('Attack','ReturnSlash','Cleave','Skill','Roar')
 ACTIONS = {
     'Idle': [(0,*HOME),(90,*HOME)],
     'Stroll': [(0,*HOME),(32,*HOME)],
@@ -133,6 +137,22 @@ def roll(result, tick):
     return {name: turn @ m if name != 'root' else m for name, m in result.items()}
 
 
+def spin(result, angle):
+    """Whirl on the spot, feet and all, off the ground at the halfway point."""
+    turn = Matrix.Translation((0,.13*sin(pi*(abs(angle)%360)/360),0)) @ Matrix.Rotation(radians(angle),4,'Y')
+    return {name: turn @ m if name != 'root' else m for name, m in result.items()}
+
+
+def between(keys, tick):
+    """The values of a list of keys at one tick, eased from each to the next."""
+    for first, last in zip(keys, keys[1:]):
+        if tick <= last[0]:
+            break
+    w = min(1, (tick-first[0]) / (last[0]-first[0]))
+    w *= w * (3-2*w)
+    return [a+(b-a)*w for a, b in zip(first[1:],last[1:])]
+
+
 def pose(action, tick):
     keys = ACTIONS[action]
     phase = tick / keys[-1][0] * tau
@@ -141,8 +161,8 @@ def pose(action, tick):
             weight = (tick-first[0]) / (last[0]-first[0])
             weight *= weight * (3-2*weight)
             break
-    angle, high, yaw, lean, low, twist, shift = [
-        a+(b-a)*weight for a,b in zip(first[1:],last[1:])]
+    first, last = [[*key[1:],0,0][:9] for key in (first,last)]
+    angle, high, yaw, lean, low, twist, shift, lunge, whirl = [a+(b-a)*weight for a,b in zip(first,last)]
     gait = {'Stroll':.74, 'Walk':1., 'Run':1.42}.get(action,0.)
     breath = sin(phase)
     bow = 0.
@@ -161,7 +181,7 @@ def pose(action, tick):
             low = -.014 + .012*cos(2*phase-.4)
         high = .569 + .013*gait*sin(2*phase-.4)
         bow = -1.2*sin(phase*2-.15)
-    elif action in ('Attack','ReturnSlash','Cleave','Skill'):
+    elif action in CUTS:
         sway = .042*sin(radians(yaw+17))
         pelvis_twist += 5*sin(phase)
     elif action in ('Idle','Ready'):
@@ -175,7 +195,7 @@ def pose(action, tick):
     elif action == 'Hit':
         bow = min(0,lean*.6)
     curl = tuck(tick) if action == 'Dodge' else 0.
-    pelvis = frame(REST['pelvis'],pelvis_twist,-42*curl,offset=(sway,low,0))
+    pelvis = frame(REST['pelvis'],pelvis_twist,-42*curl,offset=(sway,low,lunge))
     spine = pelvis @ frame(REST['spine'],yaw-pelvis_twist,lean)
     neck = spine @ frame(REST['neck'],-yaw*.31,-lean*.37)
     tilt = 5 if action == 'Idle' else 0
@@ -215,10 +235,17 @@ def pose(action, tick):
         socket = REST['pole'] + vec((s*.202,0,0))
         result[hand] = pole @ Matrix.Translation(socket-REST[hand])
         shoulder, wrist = spine @ REST[a], pole @ socket
+        loose = 0.
+        if s == -1 and action in FREE:
+            loose, *away = between(FREE[action], tick)
+            wrist = wrist.lerp(spine @ vec(away), loose)
         shoulder.y += min(.06, max(0, wrist.y - shoulder.y - .14) * .48)
         elbow = bend(shoulder,wrist,.218,spine.to_3x3() @ vec((s*.75,-1,0)))
         result[a] = reach(REST[a],REST[e],shoulder,elbow)
         result[e] = reach(REST[e],REST[hand],elbow,wrist)
+        if loose:
+            grip = result[hand].to_quaternion().slerp(result[e].to_quaternion(),loose).to_matrix().to_4x4()
+            result[hand] = Matrix.Translation(wrist) @ grip @ Matrix.Translation(-REST[hand])
         thigh, shin, boot = ['%s.%s' % (part,side) for part in ('thigh','shin','foot')]
         foot = REST[boot].copy()
         pitch = 0.
@@ -227,8 +254,8 @@ def pose(action, tick):
             foot.z += travel
             foot.y += lift
             foot.x -= s*.035
-        elif action in ('Attack','ReturnSlash','Cleave','Skill'):
-            foot.z += s*.062
+        elif action in CUTS:
+            foot.z += s*.062 + lunge*(1.6 if s==1 else .3)
             foot.x += s*.018
         elif action=='Defeat':
             foot.z += min(0,low+.045)*1.26
@@ -242,6 +269,8 @@ def pose(action, tick):
         result[thigh] = reach(REST[thigh],REST[shin],hip,knee,uniform=True)
         result[shin] = reach(REST[shin],REST[boot],knee,foot,uniform=True)
         result[boot] = frame(REST[boot],0 if gait else yaw*.13,pitch,0,foot-REST[boot])
+    if whirl:
+        result = spin(result, whirl)
     return roll(result, tick) if action == 'Dodge' else result
 
 
@@ -250,11 +279,8 @@ def bake_actions(rig, convert, meshes=()):
     rig.animation_data_create()
     inverse = convert.inverted()
     rest = {bone.name:bone.matrix_local.copy() for bone in rig.data.bones}
-    # Every point follows one bone, so the lowest point of a pose is exact.
-    points = {}
-    for obj in meshes:
-        for v in obj.data.vertices:
-            points.setdefault(obj.vertex_groups[v.groups[0].group].name,[]).append(inverse @ v.co)
+    points = [([(obj.vertex_groups[g.group].name,g.weight) for g in v.groups],inverse @ v.co)
+              for obj in meshes for v in obj.data.vertices]
     for name, keys in ACTIONS.items():
         clip = bpy.data.actions.new(name)
         clip.use_fake_user = True
@@ -263,7 +289,7 @@ def bake_actions(rig, convert, meshes=()):
         for t in range(keys[-1][0]+1):
             transforms = pose(name,t)
             if name == 'Dodge' and points:
-                lowest = min((transforms[bone] @ p).y for bone, group in points.items() for p in group)
+                lowest = min(sum((transforms[bone] @ p).y*w for bone, w in groups) for groups, p in points)
                 rest_on = Matrix.Translation((0,.004-lowest,0))
                 transforms = {bone: rest_on @ m if bone != 'root' else m for bone, m in transforms.items()}
             for bone in rig.pose.bones:

@@ -51,6 +51,9 @@ func _reopen() -> void:
 	root.add_child(game)
 	battle = game.battle
 	await _frames(3)
+	# The same fights with Zhang Fei: add -- zhang to the command.
+	if "zhang" in OS.get_cmdline_user_args():
+		game._cast(1)
 
 func _write(text: String, end := "") -> void:
 	var file := FileAccess.open(Save.path + end, FileAccess.WRITE)
@@ -145,6 +148,8 @@ func _check_files() -> void:
 	game._close_film()
 	for i in 6:
 		dials.get_child(3).get_node("Less").pressed.emit()
+	# The same sound twice within 45 real milliseconds counts as one, and a fast machine gets here sooner.
+	sound.struck.clear()
 	sound.play("hit2")
 	_check(_heard() == ["music_village"] and sound.players["hit2_%d" % sound.last["hit2"]].volume_linear == 0, "Music alone, without effects or birdsong")
 	kept = JSON.parse_string(FileAccess.get_file_as_string(Save.path)).settings

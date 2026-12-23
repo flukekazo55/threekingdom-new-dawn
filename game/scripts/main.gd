@@ -3,6 +3,7 @@ extends Node3D
 const ULTIMATE := preload("res://scenes/Ultimate.tscn")
 const World = preload("res://scripts/world.gd")
 const GuanYu = preload("res://scripts/guan_yu.gd")
+const Heroes = preload("res://scripts/heroes.gd")
 const Interface = preload("res://scripts/hud.gd")
 const Battle = preload("res://scripts/battle.gd")
 const Save = preload("res://scripts/save.gd")
@@ -24,7 +25,7 @@ const LINES := {
 	CART: ["เกวียนน่าจะผ่านทุ่งต้นอ้อ  ออกประตูเหนือไปได้เลย"],
 	BANDITS: ["โจรโพกผ้าเหลืองปล้นเสบียงรึ  ฝากท่านจัดการด้วย"],
 	HUNT: ["รอยเท้าโจรขึ้นเหนือไปถึงค่ายของเตียวก๊ก", "เห็นวงแสงบนพื้นเมื่อไรให้รีบออก  ฟ้าจะผ่าตรงนั้น"],
-	REPORT: ["เตียวก๊กพ่ายแล้วจริงหรือ!", "เสบียงกลับมาครบ  เด็กๆ ได้กินอิ่มกันแล้ว", "รับสินน้ำใจจากชาวเมืองชิงหลิวไว้เถิด  ท่านกวนอู"],
+	REPORT: ["เตียวก๊กพ่ายแล้วจริงหรือ!", "เสบียงกลับมาครบ  เด็กๆ ได้กินอิ่มกันแล้ว", "รับสินน้ำใจจากชาวเมืองชิงหลิวไว้เถิด  ท่าน%s"],
 	DONE: ["เมืองชิงหลิวสงบสุขเพราะท่าน  แวะมาได้เสมอนะ"],
 }
 const THREAT := ["ฟ้าครามสิ้นแล้ว  ฟ้าเหลืองจักรุ่งเรือง!"]
@@ -99,6 +100,7 @@ func _ready() -> void:
 	hud.setting_changed.connect(_on_setting)
 	hud.restart_requested.connect(restart)
 	hud.purchase_requested.connect(_buy)
+	hud.hero_requested.connect(_choose)
 	add_child(stage)
 	stage.fov = 40
 	battle.setup(world, player, visual)
@@ -122,6 +124,9 @@ func _ready() -> void:
 	player.position = Vector3(0, 0, 5.5)
 	_follow()
 	_journal()
+	# Asked once, of new players and of saves from before there was a choice.
+	if not data.has("hero") and DisplayServer.get_name() != "headless":
+		open_menu("เลือกขุนพล")
 
 # --- smooth play --------------------------------------------------------------------
 
@@ -174,7 +179,7 @@ func _rehearse() -> void:
 				if i % 5 == 4:
 					await _frames(1)
 			await _frames(1)
-		_open_film(stop[0], stop[0] != World.VILLAGE)
+		_open_film(stop[0], stop[0] != World.VILLAGE, Heroes.ZHANG_FEI if stop[0] == World.FIELD else Heroes.GUAN_YU)
 		for moment: float in [5.6, 7.4, 8.2]:
 			film.elapsed = moment
 			await _frames(2)
@@ -266,6 +271,7 @@ func _load(data: Dictionary) -> void:
 	for kind: String in battle.gear:
 		battle.gear[kind] = Save.whole(data, kind, 0, Battle.PRICES.size())
 	story = Save.whole(data, "story", TALK, DONE)
+	_cast(Save.whole(data, "hero", 0, Heroes.CAST.size() - 1))
 	var settings: Variant = data.get("settings")
 	if settings is Dictionary:
 		for key: String in hud.toggles:
@@ -298,12 +304,33 @@ func _save() -> void:
 	settings.merge(hud.levels)
 	for key: String in hud.toggles:
 		settings[key] = hud.toggles[key].button_pressed
-	var data := {"level": battle.level, "exp": battle.exp_points, "coins": battle.coins, "story": story, "settings": settings}
+	var data := {"level": battle.level, "exp": battle.exp_points, "coins": battle.coins, "story": story, "hero": hud.who, "settings": settings}
 	data.merge(battle.gear)
 	if save.write(data):
 		return
 	hud.save_note = "บันทึกไม่สำเร็จ"
 	hud.tell("บันทึกความคืบหน้าไม่สำเร็จ  พื้นที่เก็บข้อมูลอาจเต็ม", 4.0)
+
+# Another general steps in where the last one stood.
+func _cast(who: int) -> void:
+	if who == hud.who:
+		return
+	var next: GuanYu = Heroes.CAST[who].scene.instantiate()
+	next.rotation = visual.rotation
+	player.remove_child(visual)
+	visual.queue_free()
+	visual = next
+	player.add_child(visual)
+	battle.wear(visual)
+	hud.set_hero(who)
+
+func _choose(who: int) -> void:
+	if who != hud.who and (world.area != World.VILLAGE or visual.down):
+		hud.details.text = "เปลี่ยนขุนพลได้ในเมืองชิงหลิวเท่านั้น"
+		return
+	_cast(who)
+	_save()
+	open_menu("")
 
 # Asked for twice in the settings menu.
 func restart() -> void:
@@ -486,7 +513,7 @@ func interact() -> void:
 		_finish_dialog()
 		return
 	page += 1
-	last_line = script_lines[page]
+	last_line = script_lines[page].replace("%s", Heroes.CAST[hud.who].name)
 	hud.show_line(speaker, last_line, page, script_lines.size())
 	battle.sound.play("page")
 
@@ -620,14 +647,16 @@ func _play_movie() -> void:
 	_clear_input()
 	get_tree().paused = true
 	hud.hide()
-	_open_film(world.area if strike else World.VILLAGE, strike)
+	_open_film(world.area if strike else World.VILLAGE, strike, hud.who)
 	film.connect("finished", _end_movie, CONNECT_ONE_SHOT)
 
-func _open_film(area: int, brief: bool) -> void:
+func _open_film(area: int, brief: bool, who := Heroes.GUAN_YU) -> void:
 	battle.sound.film = true
 	film = ULTIMATE.instantiate()
 	film.brief = brief
 	film.area = area
+	film.who = who
+	film.steady = steady
 	film.process_mode = Node.PROCESS_MODE_ALWAYS
 	world.hide()
 	player.hide()
@@ -692,7 +721,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("training") and page < 0:
-		open_menu("" if get_tree().paused else "ฝึกง้าว")
+		open_menu("" if get_tree().paused else "ฝึกท่า")
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("pause_game"):

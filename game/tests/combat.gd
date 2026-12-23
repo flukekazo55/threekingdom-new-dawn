@@ -284,6 +284,9 @@ func _run() -> void:
 	root.add_child(game)
 	await _frames(4)
 	battle = game.battle
+	# The same fights with Zhang Fei: add -- zhang to the command.
+	if "zhang" in OS.get_cmdline_user_args():
+		game._cast(1)
 	_check(Battle.damage(32, 1.6, 6) == 45 and Battle.damage(32, 1.6, 6, 0.5) == 22 and Battle.damage(1, 1, 99) == 1, "Damage formula of the P2 brief")
 	await _check_blade()
 	await _check_shield()

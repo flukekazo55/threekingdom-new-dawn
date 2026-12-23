@@ -7,12 +7,15 @@ signal camera_reset
 signal setting_changed(key: String, value: Variant)
 signal restart_requested
 signal purchase_requested(kind: String)
+signal hero_requested(who: int)
 
 const MapView = preload("res://scripts/map.gd")
 const ActionButton = preload("res://scripts/action_button.gd")
 const ShopCard = preload("res://scripts/shop_card.gd")
+const HeroCard = preload("res://scripts/hero_card.gd")
+const Heroes = preload("res://scripts/heroes.gd")
 const Icons = preload("res://scripts/icons.gd")
-const GuanYu = preload("res://scripts/guan_yu.gd")
+const Hero = preload("res://scripts/guan_yu.gd")
 const World = preload("res://scripts/world.gd")
 const Battle = preload("res://scripts/battle.gd")
 const THAI := preload("res://assets/fonts/NotoSansThai.ttf")
@@ -23,24 +26,23 @@ const STRIP := 48.0
 const GOLD := Color("f7ce79")
 const PAPER := Color("fff4d4")
 const MINT := Color("8ef4d2")
-const NAME := "กวนอู"
+# Names left empty differ from one general to the next, see heroes.gd.
 const COMBAT := {
-	&"Attack": "ฟันกวาด", &"ReturnSlash": "ฟันย้อน", &"Cleave": "ผ่าลง", &"Combo": "คอมโบ 3 ฟัน",
-	&"Skill": "ง้าวผ่าธาร", &"Guard": "ตั้งรับ", &"Dodge": "หลบ", &"Movie": "ดูท่าไม้ตาย",
+	&"Attack": "", &"ReturnSlash": "", &"Cleave": "", &"Combo": "", &"Skill": "", &"Guard": "ตั้งรับ", &"Dodge": "หลบ", &"Movie": "ดูท่าไม้ตาย",
 }
 const EMOTIONS := {
 	&"Salute": "คำนับ", &"Victory": "ดีใจ", &"Ready": "ฮึกเหิม", &"Hit": "เจ็บ", &"Defeat": "หมดแรง",
 }
 # Label, key and colour. Attack is the large centre, the others fan out from left to top.
 const PADS := {
-	&"Attack": ["ฟัน", "LMB", Color("f0604d")],
+	&"Attack": ["", "LMB", Color("f0604d")],
 	&"Dodge": ["หลบ", "Space", Color("7fc8ff")],
 	&"Guard": ["ตั้งรับ", "Q", Color("5b9df0")],
-	&"Skill": ["ผ่าธาร", "RMB", Color("45dba4")],
+	&"Skill": ["", "RMB", Color("45dba4")],
 	&"Movie": ["ไม้ตาย", "R", Color("ffc13d")],
 }
 const GOODS := {
-	"blade": ["ลับคมง้าว", "โจมตี", &"Blade", Color("f0604d")],
+	"blade": ["", "โจมตี", &"Blade", Color("f0604d")],
 	"armor": ["เสริมเกราะ", "ชีวิต", &"Armor", Color("5b9df0")],
 	"flask": ["ขยายถุงยา", "พกยา", &"Pouch", Color("ff8d6b")],
 }
@@ -68,6 +70,9 @@ var log_box := Button.new()
 var marker := Label.new()
 var sign_post := Label.new()
 var shop := HBoxContainer.new()
+var who := Heroes.GUAN_YU
+var cast := HBoxContainer.new()
+var swap := Button.new()
 var goods: Dictionary[String, ShopCard] = {}
 var strength := 0
 var shop_wait := 0.0
@@ -222,7 +227,7 @@ func _ready() -> void:
 	prompt.hide()
 	add_child(toolbar)
 	toolbar.add_theme_constant_override("separation", 6)
-	for page: String in ["สถานะ", "แผนที่", "ฝึกง้าว", "ตั้งค่า"]:
+	for page: String in ["สถานะ", "แผนที่", "ฝึกท่า", "ตั้งค่า"]:
 		var icon := ActionButton.new()
 		icon.setup(page, page, "", GOLD, false)
 		icon.plain = true
@@ -314,6 +319,16 @@ func _ready() -> void:
 	details.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	details.add_theme_color_override("font_color", FAINT)
 	menu.add_child(facts)
+	_button(swap, menu, "เปลี่ยนขุนพล", menu_requested.emit.bind("เลือกขุนพล"))
+	menu.add_child(cast)
+	cast.alignment = BoxContainer.ALIGNMENT_CENTER
+	for i in Heroes.CAST.size():
+		var card := HeroCard.new()
+		card.setup(&"", "", "", Color.WHITE, false)
+		card.who = Heroes.CAST[i]
+		card.bold = bold
+		card.pressed.connect(hero_requested.emit.bind(i))
+		cast.add_child(card)
 	menu.add_child(shop)
 	shop.alignment = BoxContainer.ALIGNMENT_CENTER
 	for kind: String in GOODS:
@@ -342,7 +357,7 @@ func _ready() -> void:
 		_dial(key)
 	# The cursor is hidden in play, so Esc must lead to every page.
 	menu.add_child(pages)
-	for page: String in ["สถานะ", "แผนที่", "ฝึกง้าว", "ตั้งค่า"]:
+	for page: String in ["สถานะ", "แผนที่", "ฝึกท่า", "ตั้งค่า"]:
 		var leaf := Button.new()
 		_button(leaf, pages, page, menu_requested.emit.bind(page))
 		leaf.custom_minimum_size.x = 96
@@ -359,6 +374,7 @@ func _ready() -> void:
 		back.add_theme_stylebox_override(state, _box(RED if state == "normal" else RED.lightened(0.12), RED))
 		back.add_theme_color_override("font_color" if state == "normal" else "font_" + state + "_color", Color.WHITE)
 	back.add_theme_font_override("font", bold)
+	set_hero(who)
 	resized.connect(_layout)
 	_layout()
 
@@ -406,7 +422,7 @@ func _space_menu() -> void:
 	purse.add_theme_font_size_override("font_size", 17 if snug else 21)
 	sheet.set_content_margin_all(14 if snug else 26)
 	var gap := 8 if snug else 14
-	for box: BoxContainer in [menu, shop, pages, extras]:
+	for box: BoxContainer in [menu, shop, cast, pages, extras]:
 		box.add_theme_constant_override("separation", gap)
 	moves.add_theme_constant_override("separation", 5 if snug else 10)
 	for grid: GridContainer in [switches, dials, facts, moves.get_child(1), moves.get_child(3)]:
@@ -423,7 +439,25 @@ func _space_menu() -> void:
 	facts.columns = 4 if snug else 2
 	for card: ShopCard in goods.values():
 		card.custom_minimum_size = Vector2(178, 190) if snug else Vector2(216, 292)
+	for card: HeroCard in cast.get_children():
+		card.custom_minimum_size = Vector2(200, 208) if snug else Vector2(290, 430)
 	menu.get_parent().reset_size()
+
+# Everything named after the general or his weapon.
+func set_hero(chosen: int) -> void:
+	who = chosen
+	var hero := Heroes.CAST[who]
+	Icons.who = who
+	for i in cast.get_child_count():
+		cast.get_child(i).chosen = i == who
+	for clip: StringName in hero.moves:
+		(moves.find_child(clip, true, false) as Button).text = hero.moves[clip]
+	for clip: StringName in hero.pads:
+		pads[clip].caption = hero.pads[clip]
+	goods["blade"].caption = hero.sharpen
+	stats.text = "Lv. %d   %s" % [level, hero.name]
+	for item: CanvasItem in pads.values() + emotions.values() + toolbar.get_children() + goods.values() + cast.get_children() + [self]:
+		item.queue_redraw()
 
 func _fact(title: String, value: String) -> void:
 	for words: String in [title, value]:
@@ -565,7 +599,7 @@ func show_stats(battle: Battle) -> void:
 	flask.caption = "ยา ×%d" % battle.potions
 	flask.dim = battle.potions == 0
 	flask.queue_redraw()
-	stats.text = "Lv. %d   %s" % [level, NAME]
+	stats.text = "Lv. %d   %s" % [level, Heroes.CAST[who].name]
 	queue_redraw()
 
 # Every card says what is gained and what it costs. A grey one cannot be bought now.
@@ -667,12 +701,12 @@ func _draw_boss(font: Font) -> void:
 	foe_layer.draw_rect(Rect2(stance.position, Vector2(stance.size.x * boss_bar.y, stance.size.y)), PAPER)
 
 func track_hero(head: Vector2, action: StringName) -> void:
-	if action in GuanYu.COMBO or action == &"Skill" or action == &"Guard" or action == &"Dodge":
+	if action in Hero.COMBO or action == &"Skill" or action == &"Guard" or action == &"Dodge":
 		balloon_time = 0
 	balloon.visible = balloon_time > 0 and not dialog.visible
 	balloon.position = (head - Vector2(balloon.size.x / 2, balloon.size.y)).clamp(Vector2.ZERO, size - balloon.size)
 	for clip in pads:
-		pads[clip].lit = action == clip or (clip == &"Attack" and action in GuanYu.COMBO)
+		pads[clip].lit = action == clip or (clip == &"Attack" and action in Hero.COMBO)
 
 func _layout() -> void:
 	var narrow := size.x < 980 or size.y < 550
@@ -849,8 +883,10 @@ func show_menu(page: String) -> void:
 	big_map.visible = page == "แผนที่"
 	purse.visible = page == "ร้านค้า"
 	facts.visible = page == "สถานะ"
+	swap.visible = facts.visible
+	cast.visible = page == "เลือกขุนพล"
 	back.visible = not snug or page == "หยุดเกม"
-	moves.visible = page == "ฝึกง้าว"
+	moves.visible = page == "ฝึกท่า"
 	shop.visible = page == "ร้านค้า"
 	# On small screens a row opens right under the finger that opened the shop.
 	if shop.visible:
@@ -866,14 +902,16 @@ func show_menu(page: String) -> void:
 	credits.visible = page == "เครดิต"
 	details.visible = not credits.visible and not (moves.visible and snug)
 	match page:
-		"ฝึกง้าว":
-			details.text = "แตะชื่อท่าเพื่อลองเล่น" if touch else "คลิกซ้าย ฟัน   คลิกขวา ง้าวผ่าธาร   R ไม้ตาย   C คอมโบ\nQ ตั้งรับ   Space หลบ   E ยา   B อารมณ์"
+		"ฝึกท่า":
+			details.text = "แตะชื่อท่าเพื่อลองเล่น" if touch else "คลิกซ้าย %s   คลิกขวา %s   R ไม้ตาย   C คอมโบ\nQ ตั้งรับ   Space หลบ   E ยา   B อารมณ์" % [Heroes.CAST[who].pads[&"Attack"], Heroes.CAST[who].moves[&"Skill"]]
 		"เครดิต":
 			credits.text = "Three Kingdoms Endless War\n\nGodot Engine\n" + Engine.get_license_text()
 			credits.text += "\nNoto Sans Thai\n" + FileAccess.get_file_as_string("res://assets/fonts/OFL.txt")
 			credits.scroll_to_line(0)
 		"ร้านค้า":
 			pass
+		"เลือกขุนพล":
+			details.text = "เลเวล เงิน และของที่ซื้อใช้ร่วมกันทุกคน"
 		"แผนที่":
 			details.text = area_name + "\nลูกศร  ตัวเรา   ·   ซุ้มขาว  ประตู   ·   ดาว  เป้าหมาย" + ("\nแถบส้ม  ร้านค้า" if small_map.area == World.VILLAGE else "")
 		"สถานะ":
@@ -882,7 +920,7 @@ func show_menu(page: String) -> void:
 			for old in facts.get_children():
 				facts.remove_child(old)
 				old.queue_free()
-			_fact("ชื่อ", NAME)
+			_fact("ชื่อ", Heroes.CAST[who].name)
 			_fact("เลเวล", str(level))
 			_fact("ชีวิต", "%d / %d" % [hp.x, hp.y])
 			_fact("พลัง", "%d / %d" % [energy.x, energy.y])
