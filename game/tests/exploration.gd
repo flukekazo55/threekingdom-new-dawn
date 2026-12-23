@@ -144,6 +144,18 @@ func _run() -> void:
 	_key(KEY_X)
 	_check(is_zero_approx(game.rig.rotation.y), "Reset camera")
 	await _check_mouse()
+	for pair: Array in [["move_up", Vector3.FORWARD], ["move_left", Vector3.LEFT], ["move_down", Vector3.BACK], ["move_right", Vector3.RIGHT]]:
+		game.visual.reset_pose()
+		player.position = Vector3(0, 0.01, 4.6)
+		await _frames(2)
+		var from := player.position
+		Input.action_press(pair[0])
+		_key(KEY_SPACE)
+		Input.action_release(pair[0])
+		await _frames(45)
+		var gone := (player.position - from) * Vector3(1, 0, 1)
+		_check(gone.length() > 1.7 and gone.length() < 2.5 and gone.normalized().dot(pair[1]) > 0.98, "Roll follows %s: %s" % [pair[0], gone])
+	game.visual.reset_pose()
 	player.position = start
 	await _walk("move_up", 54)
 	var before_talk := player.position

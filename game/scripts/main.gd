@@ -67,6 +67,7 @@ var guard_finger := -1
 # The cursor is hidden and turns the view. Tab sets it loose for the buttons on screen.
 var captured := false
 var loose := false
+var talk_time := -1000
 # Set once a mouse or keyboard has been used, so closing a menu takes the cursor again.
 var steering := false
 var back_time := -1000
@@ -647,7 +648,7 @@ func _input(event: InputEvent) -> void:
 		return
 	# A touch already fires on contact. Ignore the matching synthetic mouse click.
 	if event is InputEventMouseButton and event.device == InputEvent.DEVICE_ID_EMULATION:
-		if hud.motion_at(event.position) != &"":
+		if hud.motion_at(event.position) != &"" or _on_speech(event.position) or Time.get_ticks_msec() - talk_time < 60:
 			get_viewport().set_input_as_handled()
 			return
 	# While hidden, the cursor must not press whatever button it was left on.
@@ -686,6 +687,9 @@ func _input(event: InputEvent) -> void:
 	elif event.is_action_pressed("reset_camera"):
 		reset_camera()
 
+func _on_speech(at: Vector2) -> bool:
+	return hud.dialog.visible and hud.dialog.get_global_rect().has_point(at)
+
 func _touch(event: InputEventScreenTouch) -> bool:
 	if not event.pressed or event.canceled:
 		if event.index == move_finger:
@@ -700,6 +704,10 @@ func _touch(event: InputEventScreenTouch) -> bool:
 		if event.index == camera_finger:
 			camera_finger = -1
 		return false
+	if _on_speech(event.position):
+		talk_time = Time.get_ticks_msec()
+		interact()
+		return true
 	if hud.talk_visible() and event.position.distance_to(hud.action_center) <= hud.ACTION_RADIUS:
 		interact()
 		return true

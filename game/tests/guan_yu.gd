@@ -88,11 +88,20 @@ func _check_skin() -> void:
 			var spike := pivot.origin + (b - a).normalized() * 0.677
 			lowest = minf(lowest, minf(spike.y, tip.y))
 			for foot: int in feet:
-				lowest = minf(lowest, skeleton.get_bone_global_pose(foot).origin.y - 0.063)
+				# Boots leave the ground sole up in the roll.
+				lowest = minf(lowest, skeleton.get_bone_global_pose(foot).origin.y - (0.0 if clip == "Dodge" else 0.063))
 			if i == 0:
 				first = tip
 			spread = maxf(spread, first.distance_to(tip))
 		_check(duration > 0.3 and spread > 0.015, "Moving blade in " + clip)
+	hero.animator.play("Dodge", 0.0)
+	var over := 0
+	var bones := [skeleton.find_bone("head"), skeleton.find_bone("pelvis")]
+	for i in 20:
+		hero.animator.seek(i / 30.0, true)
+		if skeleton.get_bone_global_pose(bones[0]).origin.y < skeleton.get_bone_global_pose(bones[1]).origin.y - 0.1:
+			over += 1
+	_check(over >= 5, "The dodge rolls head over heels: %d frames" % over)
 	_check(worst_grip < 0.003, "Wrist alignment across all clips")
 	_check(worst_edge < 0.003, "Trail follows the new crescent tip")
 	_check(lowest >= -0.003, "Boots and ends of the pole stay above ground")

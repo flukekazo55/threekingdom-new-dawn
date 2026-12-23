@@ -224,6 +224,7 @@ func _began(clip: StringName) -> void:
 	if not GuanYu.SWINGS.has(clip):
 		if clip == &"Dodge":
 			sound.play("swing1", 0.75)
+			burst("dust", player.position + Vector3.UP * 0.1, Color("c8b492"), 8, 1.6)
 		return
 	sound.play("swing2" if CUTS[clip][3] else "swing1", 0.85 if clip == &"Skill" else 1.0)
 	if clip == &"Skill" and fighting():

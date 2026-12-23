@@ -154,11 +154,12 @@ func perform(clip: StringName) -> void:
 	animator.advance(0.0)
 	began.emit(clip)
 
+# The roll in art/motions.py turns over at this same pace, about 2.1 m in all.
 func dodge_velocity() -> Vector3:
 	if action != &"Dodge":
 		return Vector3.ZERO
 	var progress := animator.current_animation_position / animator.current_animation_length
-	return basis.z * 3.8 * sin(PI * progress)
+	return basis.z * 5.0 * sin(PI * progress)
 
 func animate(delta: float, distance: float, running: bool, guarding: bool) -> void:
 	stagger = maxf(0.0, stagger - delta)
@@ -184,7 +185,8 @@ func _blow_cloak(delta: float) -> void:
 		var target: Vector3 = body * HEM[i]
 		hem_speed[i] += ((target - hem[i]) * CLOTH_PULL - hem_speed[i] * CLOTH_DRAG + breeze) * delta
 		hem[i] += hem_speed[i] * delta
-		var offset := (body.basis.inverse() * (hem[i] - target)).limit_length(0.36)
+		# In a roll the cloth stays wrapped, or it would dip into the ground.
+		var offset := (body.basis.inverse() * (hem[i] - target)).limit_length(0.05 if action == &"Dodge" else 0.36)
 		# Cloth may fly back or sideways, but not through the legs.
 		offset.z = minf(offset.z, 0.05)
 		offset.y = clampf(offset.y, -0.03, 0.3)

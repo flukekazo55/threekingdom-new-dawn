@@ -89,8 +89,8 @@ ACTIONS = {
               (44,*READY)],
     'Guard': [(0,*READY),(5,44,.673,-4,2,-.087,0,.035),
               (11,42,.67,-7,0,-.086,0,.035),(21,44,.673,-4,2,-.087,0,.035),(27,*READY)],
-    'Dodge': [(0,*READY),(4,5,.523,-15,15,-.089,-4,.048),
-              (9,1,.537,-53,21,-.06,-5,.072),(13,12,.55,-36,15,-.07,-3,.034),(18,*READY)],
+    # A forward roll. The keys hold the tucked ball, roll() turns it over.
+    'Dodge': [(0,*READY),(5,0,.5,0,58,-.1,0,0),(15,0,.5,0,58,-.1,0,0),(20,*READY)],
     'Hit': [(0,*READY),(4,25,.62,12,-19,-.051,7,-.03),
             (9,27,.587,17,-11,-.039,1,-.021),(17,*READY)],
     'Defeat': [(0,*READY),(5,16,.51,13,-7,-.026,0,-.02),
@@ -117,6 +117,20 @@ def step(cycle, action):
     pitch = (24 if running else 13)*sin(tau*u)*rise
     clearance = (.125 if running else .071)*rise**2 + .196*abs(sin(radians(pitch)))
     return travel, clearance * (.76 if action == "Stroll" else 1.), pitch
+
+
+def tuck(tick):
+    """How tightly he is curled up, 0 to 1."""
+    t = min(1, tick/5, (ACTIONS['Dodge'][-1][0]-tick)/5)
+    return t*t*(3-2*t)
+
+
+def roll(result, tick):
+    """Turn the whole body over once, at the pace guan_yu.gd moves it over the ground."""
+    angle = pi * (1-cos(pi*tick/ACTIONS['Dodge'][-1][0]))
+    heart = vec((0,.46,.08))
+    turn = Matrix.Translation(heart) @ Matrix.Rotation(angle,4,'X') @ Matrix.Translation(-heart)
+    return {name: turn @ m if name != 'root' else m for name, m in result.items()}
 
 
 def pose(action, tick):
@@ -160,12 +174,18 @@ def pose(action, tick):
         bow = lean
     elif action == 'Hit':
         bow = min(0,lean*.6)
-    pelvis = frame(REST['pelvis'],pelvis_twist,offset=(sway,low,0))
+    curl = tuck(tick) if action == 'Dodge' else 0.
+    pelvis = frame(REST['pelvis'],pelvis_twist,-42*curl,offset=(sway,low,0))
     spine = pelvis @ frame(REST['spine'],yaw-pelvis_twist,lean)
     neck = spine @ frame(REST['neck'],-yaw*.31,-lean*.37)
     tilt = 5 if action == 'Idle' else 0
     head = neck @ frame(REST['head'],-yaw*.41,bow-lean*.27+.85*breath,tilt)
     pole = spine @ frame(REST['pole'],twist,-lean,angle,(shift,high-.545,.019 if action=='Guard' else 0))
+    if curl:
+        # The pole lies across the shins, along the axis he rolls on, and turns with him.
+        held = Matrix.Translation(vec((0,.4,.38)) - REST['pole']) @ frame(REST['pole'])
+        pole = pole.lerp(held, curl)
+        head = head @ frame(REST['head'],0,40*curl,offset=(0,-.05*curl,0))
     # Keep both ends above the ground even between the authored crouch poses.
     lowest = min((pole @ (REST['pole'] + vec(p))).y for p in BLADE_LIMITS)
     pole.translation.y += max(.035-lowest, 0)
@@ -178,6 +198,14 @@ def pose(action, tick):
         'scarf':head @ frame(REST['scarf'],4*breath,3+gait*12+6*sin(phase-1.15)),
         'cape':spine @ frame(REST['cape'],3*breath-yaw*.12,5+gait*10+4*sin(phase-.8)-min(0,lean)),
     }
+    if curl:
+        # Cloth and beard wrap around the ball.
+        def wrap(name, pitch, size):
+            result[name] = result[name] @ frame(REST[name],0,pitch*curl) @ Matrix.Translation(REST[name]) @ Matrix.Diagonal((1-.2*curl,1+(size-1)*curl,1,1)) @ Matrix.Translation(-REST[name])
+        wrap('cape',-50,.55)
+        wrap('beard',-20,.6)
+        wrap('scarf',-10,.6)
+        wrap('sash',-40,.6)
     for s, side in [(1,'L'),(-1,'R')]:
         eye = 'eye.'+side
         blink = (action=='Idle' and 54<=tick<=57) or (action=='Defeat' and 17<tick<58) or (action=='Hit' and tick<8)
@@ -206,19 +234,27 @@ def pose(action, tick):
             foot.z += min(0,low+.045)*1.26
         else:
             foot.z += s*.039*min(1,abs(yaw/17))
+        if curl:
+            foot = foot.lerp(vec((s*.15,.3,.36)), curl)
+            pitch = -35*curl
         hip = pelvis @ REST[thigh]
         knee = bend(hip,foot,.171,vec((.2*s,0,1)))
         result[thigh] = reach(REST[thigh],REST[shin],hip,knee,uniform=True)
         result[shin] = reach(REST[shin],REST[boot],knee,foot,uniform=True)
         result[boot] = frame(REST[boot],0 if gait else yaw*.13,pitch,0,foot-REST[boot])
-    return result
+    return roll(result, tick) if action == 'Dodge' else result
 
 
-def bake_actions(rig, convert):
+def bake_actions(rig, convert, meshes=()):
     # Solve in model space, then save local transforms. No runtime IK or Blender constraints.
     rig.animation_data_create()
     inverse = convert.inverted()
     rest = {bone.name:bone.matrix_local.copy() for bone in rig.data.bones}
+    # Every point follows one bone, so the lowest point of a pose is exact.
+    points = {}
+    for obj in meshes:
+        for v in obj.data.vertices:
+            points.setdefault(obj.vertex_groups[v.groups[0].group].name,[]).append(inverse @ v.co)
     for name, keys in ACTIONS.items():
         clip = bpy.data.actions.new(name)
         clip.use_fake_user = True
@@ -226,6 +262,10 @@ def bake_actions(rig, convert):
         previous = {}
         for t in range(keys[-1][0]+1):
             transforms = pose(name,t)
+            if name == 'Dodge' and points:
+                lowest = min((transforms[bone] @ p).y for bone, group in points.items() for p in group)
+                rest_on = Matrix.Translation((0,.004-lowest,0))
+                transforms = {bone: rest_on @ m if bone != 'root' else m for bone, m in transforms.items()}
             for bone in rig.pose.bones:
                 key = bone.name
                 delta = transforms[key]

@@ -496,7 +496,7 @@ part.finish('Cloak', rig, material)
 part = Surface()
 guandao()
 part.finish('GreenDragon', rig, material)
-bake_actions(rig, TO_BLENDER)
+bake_actions(rig, TO_BLENDER, [bpy.data.objects[name] for name in ('GuanYu','Cloak','GreenDragon')])
 scene.frame_set(1)
 bpy.ops.wm.save_as_mainfile(filepath=str(HERE / 'guan_yu.blend'), compress=True)
 out = HERE.parent / 'game/assets/heroes/guan_yu.glb'

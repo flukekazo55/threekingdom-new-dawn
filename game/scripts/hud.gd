@@ -10,6 +10,8 @@ signal purchase_requested(kind: String)
 
 const MapView = preload("res://scripts/map.gd")
 const ActionButton = preload("res://scripts/action_button.gd")
+const ShopCard = preload("res://scripts/shop_card.gd")
+const Icons = preload("res://scripts/icons.gd")
 const GuanYu = preload("res://scripts/guan_yu.gd")
 const World = preload("res://scripts/world.gd")
 const Battle = preload("res://scripts/battle.gd")
@@ -38,8 +40,16 @@ const PADS := {
 	&"Movie": ["ไม้ตาย", "R", Color("ffc13d")],
 }
 const GOODS := {
-	"blade": ["ลับคมง้าว", "โจมตี"], "armor": ["เสริมเกราะ", "ชีวิต"], "flask": ["ขยายถุงยา", "จำนวนยา"],
+	"blade": ["ลับคมง้าว", "โจมตี", &"Blade", Color("f0604d")],
+	"armor": ["เสริมเกราะ", "ชีวิต", &"Armor", Color("5b9df0")],
+	"flask": ["ขยายถุงยา", "พกยา", &"Pouch", Color("ff8d6b")],
 }
+# Menus and speech are dark ink on white paper.
+const SHEET := Color("fffdf7")
+const WRITING := Color("3a2a20")
+const FAINT := Color("80695a")
+const RED := Color("b93a2b")
+const RIM := Color("d9b26a")
 # Name, lowest, highest and step, all in percent.
 const LEVELS := {"mouse": ["ความไวเมาส์", 20, 300, 20], "volume": ["ระดับเสียง", 0, 100, 10]}
 const EMOTION_TINT := Color("e2795b")
@@ -53,8 +63,8 @@ var quest := Button.new()
 var log_box := Button.new()
 var marker := Label.new()
 var sign_post := Label.new()
-var shop := VBoxContainer.new()
-var goods: Dictionary[String, Button] = {}
+var shop := HBoxContainer.new()
+var goods: Dictionary[String, ShopCard] = {}
 var strength := 0
 var shop_wait := 0.0
 var prompt := Button.new()
@@ -68,6 +78,15 @@ var flask := ActionButton.new()
 var balloon := ActionButton.new()
 var balloon_time := 0.0
 var dialog := Button.new()
+# Who speaks, the words, the page, how many pages and what the next press does.
+var speech: Array = []
+var bold := FontVariation.new()
+var light := Theme.new()
+var sheet := StyleBoxFlat.new()
+var purse := Label.new()
+var facts := GridContainer.new()
+var back := Button.new()
+var snug := false
 var shade := ColorRect.new()
 var menu := VBoxContainer.new()
 var heading := Label.new()
@@ -112,6 +131,8 @@ var spot := Vector2i.ZERO
 var wanted := false
 
 func _ready() -> void:
+	# The icon sheet is drawn far smaller than it is.
+	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	theme = Theme.new()
 	theme.default_font = THAI
 	theme.default_font_size = 17
@@ -236,34 +257,71 @@ func _ready() -> void:
 	balloon.hide()
 	add_child(balloon)
 	_button(dialog, self, "", interact_requested.emit)
+	for state: String in ["normal", "hover", "pressed", "focus"]:
+		dialog.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	dialog.draw.connect(_draw_speech)
 	dialog.hide()
+	_make_light()
 	add_child(shade)
 	shade.color = Color("08191f91")
 	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	shade.hide()
 	var panel := PanelContainer.new()
 	shade.add_child(panel)
-	panel.add_theme_stylebox_override("panel", theme.get_stylebox("normal", "Button"))
+	panel.theme = light
+	panel.add_theme_stylebox_override("panel", sheet)
 	panel.add_child(menu)
-	menu.add_theme_constant_override("separation", 6)
 	panel.set_anchors_and_offsets_preset(PRESET_CENTER)
 	panel.grow_horizontal = GROW_DIRECTION_BOTH
 	panel.grow_vertical = GROW_DIRECTION_BOTH
-	menu.add_child(heading)
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_color_override("font_color", GOLD)
-	heading.add_theme_font_size_override("font_size", 22)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 14)
+	menu.add_child(top)
+	top.add_child(heading)
+	heading.size_flags_horizontal = SIZE_EXPAND_FILL
+	heading.add_theme_color_override("font_color", RED)
+	heading.add_theme_font_override("font", bold)
+	top.add_child(purse)
+	var pouch := StyleBoxFlat.new()
+	pouch.bg_color = Color("fbe9bd")
+	pouch.set_corner_radius_all(12)
+	pouch.content_margin_left = 40
+	pouch.content_margin_right = 16
+	pouch.content_margin_top = 4
+	pouch.content_margin_bottom = 4
+	purse.add_theme_stylebox_override("normal", pouch)
+	purse.add_theme_font_override("font", bold)
+	purse.size_flags_vertical = SIZE_SHRINK_CENTER
+	purse.draw.connect(func() -> void: Icons.paint(purse, &"Gold", Vector2(23, purse.size.y / 2), 28))
+	var close := Button.new()
+	_button(close, top, "", menu_requested.emit.bind(""))
+	close.custom_minimum_size = Vector2(46, 46)
+	close.tooltip_text = "ปิด"
+	close.draw.connect(func() -> void:
+		for way: float in [-1.0, 1.0]:
+			close.draw_line(close.size / 2 + Vector2(-8, -8 * way), close.size / 2 + Vector2(8, 8 * way), WRITING, 3, true))
+	var rule := ColorRect.new()
+	rule.color = Color(RIM, 0.6)
+	rule.custom_minimum_size.y = 2
+	menu.add_child(rule)
 	menu.add_child(big_map)
+	big_map.size_flags_horizontal = SIZE_SHRINK_CENTER
 	menu.add_child(details)
 	details.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	details.add_theme_color_override("font_color", FAINT)
+	menu.add_child(facts)
 	menu.add_child(shop)
+	shop.alignment = BoxContainer.ALIGNMENT_CENTER
 	for kind: String in GOODS:
-		goods[kind] = Button.new()
-		_button(goods[kind], shop, "", purchase_requested.emit.bind(kind))
-		goods[kind].alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var card := ShopCard.new()
+		card.setup(GOODS[kind][2], GOODS[kind][0], str(goods.size() + 1), GOODS[kind][3], false)
+		card.bold = bold
+		card.pressed.connect(purchase_requested.emit.bind(kind))
+		shop.add_child(card)
+		goods[kind] = card
 	menu.add_child(moves)
-	_move_group("ท่าต่อสู้", COMBAT, 4, GOLD)
-	_move_group("ท่าแสดงอารมณ์", EMOTIONS, 5, Color("ffb49c"))
+	_move_group("ท่าต่อสู้", COMBAT, 4, RED)
+	_move_group("ท่าแสดงอารมณ์", EMOTIONS, 5, RED)
 	menu.add_child(switches)
 	for item: Array in [["เงาจากแสงแดด", "shadows"], ["เสียง", "sound"], ["กล้องสั่นตอนฟันโดน", "shake"]]:
 		var switch := CheckButton.new()
@@ -276,13 +334,14 @@ func _ready() -> void:
 		switch.toggled.connect(func(on: bool) -> void: setting_changed.emit(item[1], on))
 		toggles[item[1]] = switch
 	menu.add_child(dials)
-	dials.add_theme_constant_override("h_separation", 24)
 	for key: String in LEVELS:
 		_dial(key)
 	# The cursor is hidden in play, so Esc must lead to every page.
 	menu.add_child(pages)
 	for page: String in ["สถานะ", "แผนที่", "ฝึกง้าว", "ตั้งค่า"]:
-		_button(Button.new(), pages, page, menu_requested.emit.bind(page))
+		var leaf := Button.new()
+		_button(leaf, pages, page, menu_requested.emit.bind(page))
+		leaf.custom_minimum_size.x = 96
 	menu.add_child(extras)
 	extras.alignment = BoxContainer.ALIGNMENT_CENTER
 	_button(reset, extras, "คืนมุมกล้อง  ·  X", camera_reset.emit)
@@ -290,9 +349,83 @@ func _ready() -> void:
 	_button(renew, extras, "", _renew)
 	menu.add_child(credits)
 	credits.add_theme_font_override("normal_font", THAI)
-	_button(Button.new(), menu, "กลับเข้าเกม", menu_requested.emit.bind(""))
+	credits.add_theme_color_override("default_color", WRITING)
+	_button(back, menu, "กลับเข้าเกม", menu_requested.emit.bind(""))
+	for state: String in ["normal", "hover", "pressed"]:
+		back.add_theme_stylebox_override(state, _box(RED if state == "normal" else RED.lightened(0.12), RED))
+		back.add_theme_color_override("font_color" if state == "normal" else "font_" + state + "_color", Color.WHITE)
+	back.add_theme_font_override("font", bold)
 	resized.connect(_layout)
 	_layout()
+
+func _box(fill: Color, rim: Color) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.set_corner_radius_all(10)
+	box.set_border_width_all(1)
+	box.border_color = rim
+	box.content_margin_left = 16
+	box.content_margin_right = 16
+	box.content_margin_top = 6
+	box.content_margin_bottom = 6
+	return box
+
+func _make_light() -> void:
+	bold.base_font = THAI
+	bold.variation_embolden = 0.7
+	light.default_font = THAI
+	light.set_color("font_color", "Label", WRITING)
+	for state: String in ["normal", "hover", "pressed", "focus"]:
+		var tint := Color.WHITE if state == "normal" else Color("fff0cc")
+		light.set_stylebox(state, "Button", _box(tint, Color("d8c6a4") if state == "normal" else RIM))
+		light.set_stylebox(state, "CheckButton", _box(Color("f8f0e0"), Color("f8f0e0")))
+		for kind: String in ["Button", "CheckButton"]:
+			light.set_color("font_color" if state == "normal" else "font_" + state + "_color", kind, WRITING)
+	light.set_stylebox("hover_pressed", "CheckButton", _box(Color("f8f0e0"), RIM))
+	light.set_color("font_hover_pressed_color", "CheckButton", WRITING)
+	for on: bool in [true, false]:
+		var art := Image.new()
+		art.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="46" height="26"><rect width="46" height="26" rx="13" fill="%s"/><circle cx="%d" cy="13" r="10" fill="#fff"/></svg>' % ["#2c8a55" if on else "#b8aa96", 33 if on else 13])
+		light.set_icon("checked" if on else "unchecked", "CheckButton", ImageTexture.create_from_image(art))
+	sheet.bg_color = SHEET
+	sheet.set_corner_radius_all(18)
+	sheet.set_border_width_all(3)
+	sheet.border_color = RIM
+	sheet.shadow_color = Color(0, 0, 0, 0.35)
+	sheet.shadow_size = 14
+
+# Room around and between things, smaller where the screen is.
+func _space_menu() -> void:
+	snug = compact or size.y < 660
+	light.default_font_size = 15 if snug else 18
+	heading.add_theme_font_size_override("font_size", 22 if snug else 28)
+	purse.add_theme_font_size_override("font_size", 17 if snug else 21)
+	sheet.set_content_margin_all(14 if snug else 26)
+	var gap := 8 if snug else 14
+	for box: BoxContainer in [menu, shop, pages, extras]:
+		box.add_theme_constant_override("separation", gap)
+	moves.add_theme_constant_override("separation", 5 if snug else 10)
+	for grid: GridContainer in [switches, dials, facts, moves.get_child(1), moves.get_child(3)]:
+		grid.add_theme_constant_override("h_separation", 24 if grid == dials or grid == facts else gap)
+		grid.add_theme_constant_override("v_separation", 6 if snug else 10)
+	switches.columns = 3 if snug else 1
+	dials.columns = 2 if snug else 1
+	facts.columns = 4 if snug else 2
+	for card: ShopCard in goods.values():
+		card.custom_minimum_size = Vector2(178, 190) if snug else Vector2(216, 292)
+	menu.get_parent().reset_size()
+
+func _fact(title: String, value: String) -> void:
+	for words: String in [title, value]:
+		var label := Label.new()
+		label.text = words
+		facts.add_child(label)
+		label.custom_minimum_size.x = 110
+		if words == title:
+			label.add_theme_color_override("font_color", FAINT)
+		else:
+			label.add_theme_font_override("font", bold)
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 func _dial(key: String) -> void:
 	var row := HBoxContainer.new()
@@ -310,6 +443,8 @@ func _dial(key: String) -> void:
 		var button := Button.new()
 		button.name = "Less" if way < 0 else "More"
 		_button(button, row, "−" if way < 0 else "+", func() -> void: set_level(key, levels[key] + way * LEVELS[key][3]))
+		button.add_theme_font_size_override("font_size", 24)
+		button.add_theme_font_override("font", bold)
 		if way < 0:
 			row.add_child(readout)
 	set_level(key, 100)
@@ -326,7 +461,7 @@ func _renew() -> void:
 		return
 	renew.set_meta("sure", true)
 	renew.text = "กดอีกครั้งเพื่อลบเซฟ"
-	renew.add_theme_color_override("font_color", Color("ff9a7a"))
+	renew.add_theme_color_override("font_color", RED)
 	details.text = "เลเวล เงิน และเนื้อเรื่องจะหายทั้งหมด"
 
 func _button(item: Button, parent: Control, title: String, callback: Callable) -> void:
@@ -423,20 +558,27 @@ func show_stats(battle: Battle) -> void:
 	stats.text = "Lv. %d   %s" % [level, NAME]
 	queue_redraw()
 
-# Every row says what is gained and what it costs. A dim row cannot be bought now.
+# Every card says what is gained and what it costs. A grey one cannot be bought now.
 func show_shop(battle: Battle, news: String) -> void:
 	var now := {"blade": battle.atk(), "armor": battle.max_hp(), "flask": battle.max_potions()}
 	for kind: String in goods:
 		var cost := battle.price(kind)
-		var row := "%s   %d/%d     %s %d" % [GOODS[kind][0], battle.gear[kind], Battle.PRICES.size(), GOODS[kind][1], now[kind]]
-		row += " เพิ่มเป็น %d     %d เหรียญ" % [now[kind] + Battle.GEAR[kind], cost] if cost else "     ครบแล้ว"
-		goods[kind].text = row if touch else "%d   %s" % [goods.keys().find(kind) + 1, row]
-		goods[kind].modulate.a = 1.0 if cost and cost <= battle.coins else 0.55
-	details.text = "มี %d เหรียญ\n%s" % [battle.coins, news]
+		var card := goods[kind]
+		card.effect = "%s %d" % [GOODS[kind][1], now[kind]]
+		card.gain = "+%d" % Battle.GEAR[kind] if cost else ""
+		card.owned = battle.gear[kind]
+		card.steps = Battle.PRICES.size()
+		card.cost = cost
+		card.short = maxi(0, cost - battle.coins)
+		if touch:
+			card.key = ""
+		card.queue_redraw()
+	purse.text = str(battle.coins)
+	details.text = news
 	menu.get_parent().reset_size()
 
 func _let_buy(on: bool) -> void:
-	for row: Button in goods.values():
+	for row: ShopCard in goods.values():
 		row.mouse_filter = MOUSE_FILTER_STOP if on else MOUSE_FILTER_IGNORE
 
 func show_battle(battle: Battle, camera: Camera3D) -> void:
@@ -529,8 +671,7 @@ func _layout() -> void:
 		quest_folded = compact
 		log_folded = compact
 	theme.default_font_size = 15 if compact else 17
-	switches.columns = 3 if compact else 1
-	dials.columns = 2 if compact else 1
+	_space_menu()
 	stats.position = Vector2(34, 0)
 	var side := 104.0 if compact else 146.0
 	small_map.size = Vector2.ONE * side
@@ -578,9 +719,10 @@ func _layout() -> void:
 		icon.custom_minimum_size = Vector2.ONE * icon_size
 	toolbar.reset_size()
 	toolbar.position = Vector2(strip.get_center().x - toolbar.size.x / 2 if touch else strip.end.x - toolbar.size.x - 24, strip.position.y - icon_size - 4)
-	dialog.custom_minimum_size = Vector2(minf(538, size.x - 34), 58 if compact else 88)
+	# The upper 34 pixels hold the name plate and the tail.
+	dialog.custom_minimum_size = Vector2(minf(860, size.x - 34), 138 if compact else 190)
 	dialog.reset_size()
-	dialog.position = Vector2((size.x - dialog.size.x) / 2, size.y - dialog.size.y - 9)
+	dialog.position = Vector2((size.x - dialog.size.x) / 2, size.y - dialog.size.y - (10 if compact else 26))
 	prompt.position = Vector2(size.x * 0.5 - 39, size.y - 168)
 	_refresh_text()
 	queue_redraw()
@@ -628,6 +770,8 @@ func sync(area: int, point: Vector3, yaw: float, camera: Camera3D, npc: Vector3,
 	_pin(sign_post, stall + Vector3.UP * 1.95, stall != Vector3.INF and point.distance_to(stall) < 7, camera)
 	if marker.visible and sign_post.visible and marker.get_rect().intersects(sign_post.get_rect()):
 		sign_post.hide()
+	if dialog.visible:
+		dialog.queue_redraw()
 	if verb != deal:
 		verb = deal
 		prompt.text = "E   " + verb
@@ -656,17 +800,46 @@ func show_line(who: String, line: String, page: int, pages: int, last := "รั
 	quest.visible = page < 0
 	if dialog.visible:
 		prompt.hide()
-		var advance := "ถัดไป" if page < pages - 1 else last
-		dialog.text = ("%s   ·   %d / %d" % [who, page + 1, pages] if pages > 1 else who) + "\n" + line
-		if not compact:
-			dialog.text += "\n" + ("" if touch else "E   ") + advance
+		speech = [who, line, page, pages, "ถัดไป" if page < pages - 1 else last]
+		dialog.queue_redraw()
 		_layout()
 	queue_redraw()
+
+# A white speech balloon: the name on a red plate, large words, and a tail towards the speaker.
+func _draw_speech() -> void:
+	var paper := Rect2(0, 34, dialog.size.x, dialog.size.y - 34)
+	dialog.draw_style_box(sheet, paper)
+	var pad := 22.0 if compact else 36.0
+	var height := 17 if compact else 21
+	var wide := bold.get_string_size(speech[0], HORIZONTAL_ALIGNMENT_LEFT, -1, height).x + 36
+	var plate := Rect2(pad - 6, 16, wide, 34 if compact else 40)
+	if marker.visible:
+		var x := clampf(marker.get_rect().get_center().x - dialog.position.x, 40, paper.size.x - 40)
+		if x < plate.end.x + 18:
+			plate.position.x = x + 22
+		dialog.draw_colored_polygon(PackedVector2Array([Vector2(x - 16, 37), Vector2(x, 8), Vector2(x + 16, 37)]), SHEET)
+		dialog.draw_polyline(PackedVector2Array([Vector2(x - 16, 35.5), Vector2(x, 8), Vector2(x + 16, 35.5)]), RIM, 3, true)
+	dialog.draw_style_box(_box(RED, RIM), plate)
+	dialog.draw_string(bold, Vector2(plate.position.x, plate.get_center().y + height * 0.34), speech[0], HORIZONTAL_ALIGNMENT_CENTER, wide, height, Color.WHITE)
+	dialog.draw_string(bold, Vector2(pad, 80 if compact else 108), speech[1], HORIZONTAL_ALIGNMENT_LEFT, paper.size.x - pad * 2, 20 if compact else 26, WRITING)
+	var foot := dialog.size.y - (14 if compact else 22)
+	if speech[3] > 1:
+		for i in speech[3]:
+			dialog.draw_circle(Vector2(pad + 6 + i * 18, foot - 8), 5, RED if i == speech[2] else Color("ddd0ba"), true, -1, true)
+	var hint: String = ("แตะ  ·  " if touch else "E   ") + speech[4]
+	var text := 15 if compact else 18
+	var long := bold.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, text).x + 32
+	var go := Rect2(paper.size.x - pad - long, foot - (26 if compact else 32), long, 30 if compact else 38)
+	dialog.draw_style_box(_box(Color("fbe9bd"), RIM), go)
+	dialog.draw_string(bold, Vector2(go.position.x, go.get_center().y + text * 0.34), hint, HORIZONTAL_ALIGNMENT_CENTER, long, text, WRITING)
 
 func show_menu(page: String) -> void:
 	shade.visible = not page.is_empty()
 	heading.text = page
 	big_map.visible = page == "แผนที่"
+	purse.visible = page == "ร้านค้า"
+	facts.visible = page == "สถานะ"
+	back.visible = not snug or page == "หยุดเกม"
 	moves.visible = page == "ฝึกง้าว"
 	shop.visible = page == "ร้านค้า"
 	# On small screens a row opens right under the finger that opened the shop.
@@ -679,9 +852,9 @@ func show_menu(page: String) -> void:
 	pages.visible = page == "หยุดเกม"
 	renew.text = "เริ่มเรื่องใหม่"
 	renew.remove_meta("sure")
-	renew.add_theme_color_override("font_color", PAPER)
+	renew.remove_theme_color_override("font_color")
 	credits.visible = page == "เครดิต"
-	details.visible = not credits.visible and not (moves.visible and compact)
+	details.visible = not credits.visible and not (moves.visible and snug)
 	match page:
 		"ฝึกง้าว":
 			details.text = "แตะชื่อท่าเพื่อลองเล่น" if touch else "คลิกซ้าย ฟัน   คลิกขวา ง้าวผ่าธาร   R ไม้ตาย   C คอมโบ\nQ ตั้งรับ   Space หลบ   E ยา   B อารมณ์"
@@ -695,10 +868,20 @@ func show_menu(page: String) -> void:
 			details.text = area_name + "\nลูกศร  ตัวเรา   ·   ซุ้มขาว  ประตู   ·   ดาว  เป้าหมาย" + ("\nแถบส้ม  ร้านค้า" if small_map.area == World.VILLAGE else "")
 		"สถานะ":
 			var need := "%d / %d" % [progress.x, progress.y] if level < Battle.MAX_LEVEL else "สูงสุด"
-			details.text = "%s   ·   Lv. %d\nชีวิต  %d / %d     พลัง  %d / %d\nโจมตี  %d     EXP  %s     เงิน  %d\n%s" % [NAME, level, hp.x, hp.y, energy.x, energy.y, strength, need, coins, objective]
+			details.text = "ภารกิจ  " + objective
+			for old in facts.get_children():
+				facts.remove_child(old)
+				old.queue_free()
+			_fact("ชื่อ", NAME)
+			_fact("เลเวล", str(level))
+			_fact("ชีวิต", "%d / %d" % [hp.x, hp.y])
+			_fact("พลัง", "%d / %d" % [energy.x, energy.y])
+			_fact("โจมตี", str(strength))
+			_fact("เงิน", str(coins))
+			_fact("EXP", need)
 		"ตั้งค่า":
 			dials.get_child(0).get_child(0).text = "ความไวกล้อง" if touch else LEVELS["mouse"][0]
-			details.text = ("ลากบนฉากเพื่อหมุนกล้อง\n" if touch else "ขยับเมาส์หมุนกล้อง  ·  เลื่อนล้อเพื่อซูม\n") + save_note
+			details.text = save_note
 		_:
 			details.text = "พักเกมชั่วคราว"
 	menu.get_parent().reset_size()
@@ -720,12 +903,11 @@ func _draw_strip() -> void:
 	var share := minf(progress.x / progress.y, 1) if level < Battle.MAX_LEVEL else 1.0
 	_text(Vector2(a.x + 24, line), "X %d  Y %d" % [spot.x, spot.y] if small else "%s   พิกัด  X %d  Y %d" % [area_name, spot.x, spot.y], -1, height)
 	# An ingot beside the purse.
-	var purse := "%d" % coins
-	var long := get_theme_default_font().get_string_size(purse, HORIZONTAL_ALIGNMENT_LEFT, -1, height).x
+	var money := "%d" % coins
+	var long := get_theme_default_font().get_string_size(money, HORIZONTAL_ALIGNMENT_LEFT, -1, height).x
 	var gold := Vector2(b.x - 24 - long, line)
-	_text(gold, purse, -1, height, GOLD)
-	draw_colored_polygon(PackedVector2Array([gold + Vector2(-27, -9), gold + Vector2(-21, -5), gold + Vector2(-13, -5), gold + Vector2(-7, -9), gold + Vector2(-10, 0), gold + Vector2(-24, 0)]), Color("e8a52a"))
-	draw_circle(gold + Vector2(-17, -6), 4.5, GOLD, true, -1, true)
+	_text(gold, money, -1, height, GOLD)
+	Icons.paint(self, &"Gold", gold + Vector2(-17, -5), 18 if small else 24)
 	# Experience in ten steps.
 	var bar := Rect2(a.x + 52, b.y - (9 if small else 18), strip.size.x - (76 if small else 130), 4 if small else 8)
 	_text(Vector2(a.x + 24, b.y - (4 if small else 9)), "EXP", -1, 11 if small else 13, Color("f2a23a"))
@@ -745,7 +927,7 @@ func motion_at(point: Vector2) -> StringName:
 	return &""
 
 func talk_visible() -> bool:
-	return touch and (not verb.is_empty() or dialog.visible) and not shade.visible
+	return touch and not verb.is_empty() and not dialog.visible and not shade.visible
 
 # A bar with a slanted right end, filled from the left.
 func _slant(at: Vector2, wide: float, high: float, full: float, color: Color) -> void:
@@ -767,9 +949,7 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	var w := 204.0 if compact else 262.0
 	draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(w + 14, 0), Vector2(w - 8, 27), Vector2(0, 27)]), INK)
-	draw_circle(Vector2(12.5, 10.5), 5, Color("ff8174"), true, -1, true)
-	draw_circle(Vector2(20.5, 10.5), 5, Color("ff8174"), true, -1, true)
-	draw_colored_polygon(PackedVector2Array([Vector2(7.6, 12), Vector2(25.4, 12), Vector2(16.5, 21.5)]), Color("ff8174"))
+	Icons.paint(self, &"Heart", Vector2(17, 14), 24)
 	_slant(Vector2(0, 30), w, 21, hp.x / hp.y, Color("f0483a"))
 	_slant(Vector2(0, 56), w - 26, 16, energy.x / energy.y, Color("3fa9f0"))
 	_text(Vector2(0, 46), "%d / %d" % [hp.x, hp.y], w - 14, 15, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
@@ -801,4 +981,4 @@ func _draw() -> void:
 		return
 	draw_circle(action_center, ACTION_RADIUS, INK, true, -1, true)
 	draw_circle(action_center, ACTION_RADIUS, GOLD, false, 2, true)
-	draw_string(font, action_center + Vector2(-32, 6), "ต่อ" if dialog.visible else verb, HORIZONTAL_ALIGNMENT_CENTER, 64, 18, GOLD)
+	draw_string(font, action_center + Vector2(-32, 6), verb, HORIZONTAL_ALIGNMENT_CENTER, 64, 18, GOLD)
