@@ -4,7 +4,7 @@ signal menu_requested(page: String)
 signal motion_requested(clip: StringName)
 signal interact_requested
 signal camera_reset
-signal setting_changed(key: String, enabled: bool)
+signal setting_changed(key: String, value: Variant)
 signal restart_requested
 signal purchase_requested(kind: String)
 
@@ -31,15 +31,17 @@ const EMOTIONS := {
 }
 # Label, key and colour. Attack is the large centre, the others fan out from left to top.
 const PADS := {
-	&"Attack": ["ฟัน", "J", Color("f0604d")],
+	&"Attack": ["ฟัน", "LMB", Color("f0604d")],
 	&"Dodge": ["หลบ", "Space", Color("7fc8ff")],
-	&"Guard": ["ตั้งรับ", "L", Color("5b9df0")],
-	&"Skill": ["ผ่าธาร", "K", Color("45dba4")],
-	&"Movie": ["ไม้ตาย", "U", Color("ffc13d")],
+	&"Guard": ["ตั้งรับ", "Q", Color("5b9df0")],
+	&"Skill": ["ผ่าธาร", "RMB", Color("45dba4")],
+	&"Movie": ["ไม้ตาย", "R", Color("ffc13d")],
 }
 const GOODS := {
 	"blade": ["ลับคมง้าว", "โจมตี"], "armor": ["เสริมเกราะ", "ชีวิต"], "flask": ["ขยายถุงยา", "จำนวนยา"],
 }
+# Name, lowest, highest and step, all in percent.
+const LEVELS := {"mouse": ["ความไวเมาส์", 20, 300, 20], "volume": ["ระดับเสียง", 0, 100, 10]}
 const EMOTION_TINT := Color("e2795b")
 const PAD_RADIUS := 76.0
 const ACTION_RADIUS := 30.0
@@ -72,6 +74,9 @@ var heading := Label.new()
 var details := Label.new()
 var switches := GridContainer.new()
 var toggles: Dictionary[String, CheckButton] = {}
+var dials := GridContainer.new()
+var levels: Dictionary[String, int] = {}
+var readouts: Dictionary[String, Label] = {}
 var save_note := ""
 var boss_bar := Vector3(-1, 0, 0)
 var hp := Vector2(145, 145)
@@ -85,6 +90,7 @@ var glow := TextureRect.new()
 var banner := Label.new()
 var banner_time := 0.0
 var extras := HBoxContainer.new()
+var pages := HBoxContainer.new()
 var reset := Button.new()
 var renew := Button.new()
 var credits_button := Button.new()
@@ -209,7 +215,7 @@ func _ready() -> void:
 	toggle.setup(&"Emotions", "อารมณ์", "B", EMOTION_TINT, true)
 	add_child(toggle)
 	toggle.pressed.connect(toggle_emotions)
-	flask.setup(&"Potion", "ยา", "Q", Color("ff8d6b"), false)
+	flask.setup(&"Potion", "ยา", "G", Color("ff8d6b"), false)
 	add_child(flask)
 	flask.pressed.connect(motion_requested.emit.bind(&"Potion"))
 	add_child(tray)
@@ -269,9 +275,17 @@ func _ready() -> void:
 		switch.button_pressed = true
 		switch.toggled.connect(func(on: bool) -> void: setting_changed.emit(item[1], on))
 		toggles[item[1]] = switch
+	menu.add_child(dials)
+	dials.add_theme_constant_override("h_separation", 24)
+	for key: String in LEVELS:
+		_dial(key)
+	# The cursor is hidden in play, so Esc must lead to every page.
+	menu.add_child(pages)
+	for page: String in ["สถานะ", "แผนที่", "ฝึกง้าว", "ตั้งค่า"]:
+		_button(Button.new(), pages, page, menu_requested.emit.bind(page))
 	menu.add_child(extras)
 	extras.alignment = BoxContainer.ALIGNMENT_CENTER
-	_button(reset, extras, "คืนมุมกล้อง  ·  R", camera_reset.emit)
+	_button(reset, extras, "คืนมุมกล้อง  ·  X", camera_reset.emit)
 	_button(credits_button, extras, "เครดิต", show_menu.bind("เครดิต"))
 	_button(renew, extras, "", _renew)
 	menu.add_child(credits)
@@ -279,6 +293,31 @@ func _ready() -> void:
 	_button(Button.new(), menu, "กลับเข้าเกม", menu_requested.emit.bind(""))
 	resized.connect(_layout)
 	_layout()
+
+func _dial(key: String) -> void:
+	var row := HBoxContainer.new()
+	row.size_flags_horizontal = SIZE_EXPAND_FILL
+	dials.add_child(row)
+	var title := Label.new()
+	title.text = LEVELS[key][0]
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(title)
+	var readout := Label.new()
+	readout.custom_minimum_size.x = 56
+	readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	readouts[key] = readout
+	for way: int in [-1, 1]:
+		var button := Button.new()
+		button.name = "Less" if way < 0 else "More"
+		_button(button, row, "−" if way < 0 else "+", func() -> void: set_level(key, levels[key] + way * LEVELS[key][3]))
+		if way < 0:
+			row.add_child(readout)
+	set_level(key, 100)
+
+func set_level(key: String, value: int) -> void:
+	levels[key] = clampi(value, LEVELS[key][1], LEVELS[key][2])
+	readouts[key].text = "%d%%" % levels[key]
+	setting_changed.emit(key, levels[key])
 
 # Starting over erases the save, so it takes a second press.
 func _renew() -> void:
@@ -491,6 +530,7 @@ func _layout() -> void:
 		log_folded = compact
 	theme.default_font_size = 15 if compact else 17
 	switches.columns = 3 if compact else 1
+	dials.columns = 2 if compact else 1
 	stats.position = Vector2(34, 0)
 	var side := 104.0 if compact else 146.0
 	small_map.size = Vector2.ONE * side
@@ -634,7 +674,9 @@ func show_menu(page: String) -> void:
 		_let_buy(false)
 		shop_wait = 0.45
 	switches.visible = page == "ตั้งค่า"
+	dials.visible = switches.visible
 	extras.visible = page == "ตั้งค่า"
+	pages.visible = page == "หยุดเกม"
 	renew.text = "เริ่มเรื่องใหม่"
 	renew.remove_meta("sure")
 	renew.add_theme_color_override("font_color", PAPER)
@@ -642,7 +684,7 @@ func show_menu(page: String) -> void:
 	details.visible = not credits.visible and not (moves.visible and compact)
 	match page:
 		"ฝึกง้าว":
-			details.text = "แตะชื่อท่าเพื่อลองเล่น" if touch else "J ฟัน   C คอมโบ   K ง้าวผ่าธาร   U ไม้ตาย   L ตั้งรับ   Space หลบ   Q ยา   B อารมณ์"
+			details.text = "แตะชื่อท่าเพื่อลองเล่น" if touch else "คลิกซ้าย ฟัน   คลิกขวา ง้าวผ่าธาร   R ไม้ตาย   C คอมโบ\nQ ตั้งรับ   Space หลบ   G ยา   B อารมณ์"
 		"เครดิต":
 			credits.text = "Three Kingdoms Endless War\n\nGodot Engine\n" + Engine.get_license_text()
 			credits.text += "\nNoto Sans Thai\n" + FileAccess.get_file_as_string("res://assets/fonts/OFL.txt")
@@ -655,7 +697,8 @@ func show_menu(page: String) -> void:
 			var need := "%d / %d" % [progress.x, progress.y] if level < Battle.MAX_LEVEL else "สูงสุด"
 			details.text = "%s   ·   Lv. %d\nชีวิต  %d / %d     พลัง  %d / %d\nโจมตี  %d     EXP  %s     เงิน  %d\n%s" % [NAME, level, hp.x, hp.y, energy.x, energy.y, strength, need, coins, objective]
 		"ตั้งค่า":
-			details.text = "ลากหมุนกล้อง  ·  เลื่อนล้อเพื่อซูม\n" + save_note
+			dials.get_child(0).get_child(0).text = "ความไวกล้อง" if touch else LEVELS["mouse"][0]
+			details.text = ("ลากบนฉากเพื่อหมุนกล้อง\n" if touch else "ขยับเมาส์หมุนกล้อง  ·  เลื่อนล้อเพื่อซูม\n") + save_note
 		_:
 			details.text = "พักเกมชั่วคราว"
 	menu.get_parent().reset_size()

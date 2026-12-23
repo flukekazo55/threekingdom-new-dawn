@@ -41,6 +41,56 @@ func _key(code: Key) -> void:
 	event.pressed = false
 	root.push_input(event)
 
+func _click(button: MouseButton) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	event.position = Vector2(640, 300)
+	event.pressed = true
+	root.push_input(event)
+	event.pressed = false
+	root.push_input(event)
+
+# The mouse turns the view by itself, its buttons strike, and R and Q took over from U and L.
+func _check_mouse() -> void:
+	var hero := game.visual
+	var move := InputEventMouseMotion.new()
+	move.position = Vector2(640, 300)
+	move.relative = Vector2(100, 40)
+	root.push_input(move)
+	_check(game.rig.rotation.y < -0.2 and game.pitch.rotation.x < deg_to_rad(-7), "Moving the mouse turns the view")
+	game.reset_camera()
+	move.device = InputEvent.DEVICE_ID_EMULATION
+	root.push_input(move)
+	_check(is_zero_approx(game.rig.rotation.y), "A finger's imitation mouse does not")
+	move.device = 0
+	for pair: Array in [[MOUSE_BUTTON_LEFT, &"Attack"], [MOUSE_BUTTON_RIGHT, &"Skill"]]:
+		hero.reset_pose()
+		_click(pair[0])
+		_check(hero.action == pair[1], "Mouse button gives %s" % pair[1])
+	hero.reset_pose()
+	_key(KEY_TAB)
+	root.push_input(move)
+	_check(game.loose and is_zero_approx(game.rig.rotation.y), "Tab sets the cursor loose")
+	_click(MOUSE_BUTTON_LEFT)
+	_check(not game.loose and hero.action == &"", "The first click only takes the view back")
+	for pair: Array in [[KEY_Q, "guard"], [KEY_G, "potion"], [KEY_R, "cinematic"]]:
+		var event := InputEventKey.new()
+		event.physical_keycode = pair[0]
+		_check(event.is_action(pair[1]), "Key for " + pair[1])
+	_key(KEY_R)
+	_check(game.film != null, "R plays the special")
+	game._back(true)
+	await _frames(2)
+	_check(game.film == null and not paused, "Losing the mouse skips the film")
+	OS.delay_msec(210)
+	_key(KEY_ESCAPE)
+	_check(paused and game.hud.pages.is_visible_in_tree(), "Esc leads to every page")
+	game._back(true)
+	_check(paused, "One Esc counts once")
+	OS.delay_msec(210)
+	_key(KEY_ESCAPE)
+	hero.reset_pose()
+
 func _finger(index: int, at: Vector2, pressed: bool) -> void:
 	var event := InputEventScreenTouch.new()
 	event.index = index
@@ -91,8 +141,9 @@ func _run() -> void:
 	var before := player.position
 	await _walk("move_up", 10)
 	_check(player.position.x < before.x - 0.5 and absf(player.position.z - before.z) < 0.01, "Camera relative W")
-	_key(KEY_R)
+	_key(KEY_X)
 	_check(is_zero_approx(game.rig.rotation.y), "Reset camera")
+	await _check_mouse()
 	player.position = start
 	await _walk("move_up", 54)
 	_check(game.nearby() and hud.prompt.visible, "Walk into 2 m range")

@@ -64,11 +64,30 @@ func _check_files() -> void:
 	_wipe()
 	await _reopen()
 	_check(game.save.status == Save.NONE and _purse() == [1, 0, 0, Main.TALK], "No file starts a new story")
-	_write('{"schema_version": 1, "level": 4, "exp": 50, "coins": 77, "story": 3, "settings": {"shadows": false, "sound": true, "shake": false}}')
+	_write('{"schema_version": 1, "level": 4, "exp": 50, "coins": 77, "story": 3, "settings": {"shadows": false, "sound": true, "shake": false, "mouse": 160, "volume": 40}}')
 	await _reopen()
 	_check(_purse() == [4, 50, 77, Main.HUNT], "Progress loads: %s" % [_purse()])
 	_check(battle.hp == battle.max_hp() and battle.max_hp() == 175, "Full health at the saved level")
 	_check(not game.get_node("Sun").shadow_enabled and game.steady and not game.hud.toggles["shadows"].button_pressed, "Settings load and take effect")
+	_check(game.hud.levels == {"mouse": 160, "volume": 40} and is_equal_approx(AudioServer.get_bus_volume_linear(0), 0.4), "Mouse speed and volume load")
+	var dials: Node = game.hud.dials
+	dials.get_child(0).get_node("More").pressed.emit()
+	game.hud.toggles["sound"].button_pressed = false
+	for i in 7:
+		dials.get_child(1).get_node("Less").pressed.emit()
+	_check(game.hud.levels == {"mouse": 180, "volume": 0} and AudioServer.get_bus_volume_linear(0) < 0.001, "The buttons step and stop at the end")
+	_check(not AudioServer.is_bus_mute(0) and game.hud.toggles["sound"].button_pressed, "Changing the volume turns sound back on")
+	dials.get_child(1).get_node("More").pressed.emit()
+	var kept: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Save.path)).settings
+	_check(kept.mouse == 180 and kept.volume == 10, "Both are saved at once")
+	var turn := InputEventMouseMotion.new()
+	turn.relative = Vector2(100, 0)
+	game.reset_camera()
+	game._mouse(turn)
+	_check(is_equal_approx(game.rig.rotation.y, -100 * game.MOUSE_TURN.x * 1.8), "Mouse speed scales the turn")
+	game.reset_camera()
+	game.hud.set_level("mouse", 100)
+	game.hud.set_level("volume", 100)
 	game.hud.toggles["shadows"].button_pressed = true
 	await _reopen()
 	_check(game.get_node("Sun").shadow_enabled and _purse() == [4, 50, 77, Main.HUNT], "A changed setting is saved with the progress")

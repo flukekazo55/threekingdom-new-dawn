@@ -8,6 +8,9 @@ const Battle = preload("res://scripts/battle.gd")
 const Save = preload("res://scripts/save.gd")
 const SPEED := 4.0
 const RUN_SPEED := 6.0
+# Radians per pixel, for a finger and for a mouse that turns the view without a button.
+const DRAG_TURN := Vector2(0.006, 0.004)
+const MOUSE_TURN := Vector2(0.0028, 0.002)
 const MOVES := {
 	"combo": &"Combo", "swing": &"Attack", "skill": &"Skill", "guard": &"Guard",
 	"dodge": &"Dodge", "salute": &"Salute", "victory": &"Victory",
@@ -61,7 +64,13 @@ var last_line := ""
 var move_finger := -1
 var camera_finger := -1
 var guard_finger := -1
-var rotating := false
+# The cursor is hidden and turns the view. Tab sets it loose for the buttons on screen.
+var captured := false
+var loose := false
+# Set once a mouse or keyboard has been used, so closing a menu takes the cursor again.
+var steering := false
+var back_time := -1000
+var back_lost := false
 var zoom := 3.8
 # 0 is the full picture. Every step up is lighter to draw.
 var quality := 0
@@ -171,6 +180,7 @@ func _frames(count: int) -> void:
 
 # Watches the pace in two-second windows and trades sharpness for smoothness on slower machines.
 func _process(delta: float) -> void:
+	_watch_mouse()
 	if get_tree().paused or film or settled or delta > 0.25:
 		window = Vector2.ZERO
 		return
@@ -219,6 +229,9 @@ func _load(data: Dictionary) -> void:
 		for key: String in hud.toggles:
 			if settings.get(key) is bool:
 				hud.toggles[key].button_pressed = settings[key]
+		for key: String in hud.LEVELS:
+			if settings.has(key):
+				hud.set_level(key, Save.whole(settings, key, hud.LEVELS[key][1], hud.LEVELS[key][2]) if settings[key] is float else 100)
 	loading = false
 	match save.status:
 		Save.LOADED:
@@ -240,6 +253,7 @@ func _save() -> void:
 	if loading or save.frozen:
 		return
 	var settings := {}
+	settings.merge(hud.levels)
 	for key: String in hud.toggles:
 		settings[key] = hud.toggles[key].button_pressed
 	var data := {"level": battle.level, "exp": battle.exp_points, "coins": battle.coins, "story": story, "settings": settings}
@@ -313,14 +327,20 @@ func _on_won() -> void:
 	else:
 		_advance(story)
 
-func _on_setting(key: String, on: bool) -> void:
+func _on_setting(key: String, value: Variant) -> void:
 	match key:
 		"shadows":
-			$Sun.shadow_enabled = on
+			$Sun.shadow_enabled = value
 		"sound":
-			AudioServer.set_bus_mute(0, not on)
+			AudioServer.set_bus_mute(0, not value)
+		"volume":
+			AudioServer.set_bus_volume_linear(0, value / 100.0)
+			if not loading:
+				# Touching the volume means wanting to hear it.
+				hud.toggles["sound"].button_pressed = true
+				battle.sound.play("hit1")
 		"shake":
-			steady = not on
+			steady = not value
 	_save()
 
 # Wake up beside the well with nothing gained and nothing lost.
@@ -354,7 +374,7 @@ func _journal() -> void:
 			task = "แจ้งข่าวดีกับผู้ดูแลคลัง" if home else "กลับไปหาผู้ดูแลคลัง"
 		DONE:
 			task = "จบเรื่องแล้ว  ·  ท้าสู้อีกครั้งได้ทางเหนือ"
-	var hint := "ลากเพื่อหมุนกล้อง" if hud.touch else "WASD เดิน · Shift วิ่ง · J ฟัน · Space หลบ · L ตั้งรับ"
+	var hint := "ลากเพื่อหมุนกล้อง" if hud.touch else "WASD เดิน · Shift วิ่ง · Space หลบ · Q ตั้งรับ\nคลิกซ้าย ฟัน · คลิกขวา ฟันแรง · Tab ใช้เมาส์กดปุ่ม"
 	hud.update_journal(World.NAMES[world.area], task, hint if last_line.is_empty() else last_line)
 
 # Where the present task is, for the map.
@@ -472,6 +492,38 @@ func open_menu(title: String) -> void:
 	_clear_input()
 	get_tree().paused = not title.is_empty()
 	hud.show_menu(title)
+	if steering and title.is_empty():
+		_capture()
+
+# Browsers grant this only during a click or key press. A refusal is harmless: the next press asks again.
+func _capture() -> void:
+	steering = true
+	if not loose and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _watch_mouse() -> void:
+	var now := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	var wanted := not loose and (film != null or not get_tree().paused)
+	if now and not wanted:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif captured and not now and wanted:
+		# Esc in a browser takes the mouse back and may never reach the game as a key.
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_back(true)
+	captured = now
+
+# Esc leaves whatever is open. One press can arrive twice: as a key and as a lost mouse.
+func _back(lost := false) -> void:
+	if lost != back_lost and Time.get_ticks_msec() - back_time < 200:
+		return
+	back_lost = lost
+	back_time = Time.get_ticks_msec()
+	if film:
+		film.finish()
+	elif page >= 0:
+		_end_dialog()
+	else:
+		open_menu("" if get_tree().paused else "หยุดเกม")
 
 func _practice(clip: StringName) -> void:
 	if page >= 0 or visual.down:
@@ -551,14 +603,14 @@ func reset_camera() -> void:
 	zoom = 3.8
 
 func _rotate_camera(offset: Vector2) -> void:
-	rig.rotation.y -= offset.x * 0.006
-	pitch.rotation.x = clampf(pitch.rotation.x - offset.y * 0.004, deg_to_rad(-48), deg_to_rad(5))
+	offset *= hud.levels["mouse"] / 100.0
+	rig.rotation.y -= offset.x
+	pitch.rotation.x = clampf(pitch.rotation.x - offset.y, deg_to_rad(-48), deg_to_rad(5))
 
 func _clear_input() -> void:
 	move_finger = -1
 	camera_finger = -1
 	guard_finger = -1
-	rotating = false
 	hud.stick = Vector2.ZERO
 	hud.queue_redraw()
 	player.velocity = Vector3.ZERO
@@ -581,10 +633,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("pause_game"):
-		if page >= 0:
-			_end_dialog()
-		else:
-			open_menu("" if get_tree().paused else "หยุดเกม")
+		_back()
 		get_viewport().set_input_as_handled()
 		return
 	if get_tree().paused:
@@ -601,6 +650,19 @@ func _input(event: InputEvent) -> void:
 		if hud.motion_at(event.position) != &"":
 			get_viewport().set_input_as_handled()
 			return
+	# While hidden, the cursor must not press whatever button it was left on.
+	if event is InputEventMouse and event.device != InputEvent.DEVICE_ID_EMULATION and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_mouse(event)
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("free_mouse"):
+		loose = not loose
+		if not loose:
+			_capture()
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		_capture()
 	if event.is_action_pressed("emotions") and page < 0:
 		hud.toggle_emotions()
 		get_viewport().set_input_as_handled()
@@ -621,8 +683,6 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag and event.index == move_finger:
 		_stick(event.position)
 		get_viewport().set_input_as_handled()
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and not event.pressed:
-		rotating = false
 	elif event.is_action_pressed("reset_camera"):
 		reset_camera()
 
@@ -668,23 +728,37 @@ func _stick(at: Vector2) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if get_tree().paused or page >= 0:
 		return
-	if event is InputEventMouseButton and event.pressed:
-		match event.button_index:
-			MOUSE_BUTTON_LEFT:
-				if event.device != InputEvent.DEVICE_ID_EMULATION:
-					_practice(&"Attack")
-			MOUSE_BUTTON_RIGHT:
-				rotating = true
-			MOUSE_BUTTON_WHEEL_UP:
-				zoom = maxf(3.2, zoom - 0.4)
-			MOUSE_BUTTON_WHEEL_DOWN:
-				zoom = minf(7, zoom + 0.4)
-	elif event is InputEventMouseMotion and rotating:
-		_rotate_camera(event.relative)
+	if event is InputEventMouse:
+		if event.device != InputEvent.DEVICE_ID_EMULATION:
+			_mouse(event)
 	elif event is InputEventScreenTouch and event.pressed and camera_finger == -1:
 		camera_finger = event.index
 	elif event is InputEventScreenDrag and event.index == camera_finger:
-		_rotate_camera(event.relative)
+		_rotate_camera(event.relative * DRAG_TURN)
+
+func _mouse(event: InputEventMouse) -> void:
+	if event is InputEventMouseMotion:
+		if page < 0 and not loose:
+			_rotate_camera(event.relative * MOUSE_TURN)
+		return
+	if not event.pressed:
+		return
+	match event.button_index:
+		MOUSE_BUTTON_WHEEL_UP:
+			zoom = maxf(3.2, zoom - 0.4)
+		MOUSE_BUTTON_WHEEL_DOWN:
+			zoom = minf(7, zoom + 0.4)
+		MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT:
+			# The click that takes the view back is not a blow.
+			var returning := loose
+			loose = false
+			_capture()
+			if returning:
+				return
+			if page < 0:
+				_practice(&"Attack" if event.button_index == MOUSE_BUTTON_LEFT else &"Skill")
+			elif event.button_index == MOUSE_BUTTON_LEFT and not battle.parley:
+				interact()
 
 # Where the player is steering, relative to the camera.
 func _heading() -> Vector3:

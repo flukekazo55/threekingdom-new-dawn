@@ -83,7 +83,9 @@ func _draw() -> void:
 		if not emotion:
 			draw_string_outline(font, line, caption, HORIZONTAL_ALIGNMENT_CENTER, size.x + over * 2, text, 5, Color(INK, 1))
 		draw_string(font, line, caption, HORIZONTAL_ALIGNMENT_CENTER, size.x + over * 2, text, BROWN if emotion else CREAM)
-	if key:
+	if key in ["LMB", "RMB"]:
+		_mouse(Vector2(-3, -5) if slot else Vector2(r * 0.2 - 8, -5), key == "LMB")
+	elif key:
 		var wide := font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 10
 		var cap := StyleBoxFlat.new()
 		cap.bg_color = CREAM
@@ -93,6 +95,22 @@ func _draw() -> void:
 		var at := Vector2(-3, -5) if slot else Vector2(-wide / 2 + r * 0.2, -3)
 		draw_style_box(cap, Rect2(at, Vector2(wide, 18)))
 		draw_string(font, at + Vector2(0, 13), key, HORIZONTAL_ALIGNMENT_CENTER, wide, 12, BROWN)
+
+# A little mouse with the button to press in red.
+func _mouse(at: Vector2, left: bool) -> void:
+	var body := StyleBoxFlat.new()
+	body.bg_color = CREAM
+	body.set_corner_radius_all(8)
+	body.set_border_width_all(1)
+	body.border_color = BROWN
+	draw_style_box(body, Rect2(at, Vector2(17, 23)))
+	var press := StyleBoxFlat.new()
+	press.bg_color = Color("e0402f")
+	press.corner_radius_top_left = 7 if left else 0
+	press.corner_radius_top_right = 0 if left else 7
+	draw_style_box(press, Rect2(at + Vector2(1 if left else 9, 1), Vector2(7, 9)))
+	draw_line(at + Vector2(8.5, 1), at + Vector2(8.5, 10), BROWN, 1)
+	draw_line(at + Vector2(1, 10.5), at + Vector2(16, 10.5), BROWN, 1)
 
 func _line(at: Vector2, r: float, points: Array[Vector2], color: Color, width: float) -> void:
 	var line := PackedVector2Array()
