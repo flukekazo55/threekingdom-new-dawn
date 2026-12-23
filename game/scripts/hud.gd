@@ -215,7 +215,7 @@ func _ready() -> void:
 	toggle.setup(&"Emotions", "อารมณ์", "B", EMOTION_TINT, true)
 	add_child(toggle)
 	toggle.pressed.connect(toggle_emotions)
-	flask.setup(&"Potion", "ยา", "G", Color("ff8d6b"), false)
+	flask.setup(&"Potion", "ยา", "E", Color("ff8d6b"), false)
 	add_child(flask)
 	flask.pressed.connect(motion_requested.emit.bind(&"Potion"))
 	add_child(tray)
@@ -684,7 +684,7 @@ func show_menu(page: String) -> void:
 	details.visible = not credits.visible and not (moves.visible and compact)
 	match page:
 		"ฝึกง้าว":
-			details.text = "แตะชื่อท่าเพื่อลองเล่น" if touch else "คลิกซ้าย ฟัน   คลิกขวา ง้าวผ่าธาร   R ไม้ตาย   C คอมโบ\nQ ตั้งรับ   Space หลบ   G ยา   B อารมณ์"
+			details.text = "แตะชื่อท่าเพื่อลองเล่น" if touch else "คลิกซ้าย ฟัน   คลิกขวา ง้าวผ่าธาร   R ไม้ตาย   C คอมโบ\nQ ตั้งรับ   Space หลบ   E ยา   B อารมณ์"
 		"เครดิต":
 			credits.text = "Three Kingdoms Endless War\n\nGodot Engine\n" + Engine.get_license_text()
 			credits.text += "\nNoto Sans Thai\n" + FileAccess.get_file_as_string("res://assets/fonts/OFL.txt")

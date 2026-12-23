@@ -14,7 +14,7 @@ const MOUSE_TURN := Vector2(0.0028, 0.002)
 const MOVES := {
 	"combo": &"Combo", "swing": &"Attack", "skill": &"Skill", "guard": &"Guard",
 	"dodge": &"Dodge", "salute": &"Salute", "victory": &"Victory",
-	"potion": &"Potion", "cheer_ready": &"Ready", "act_hurt": &"Hit", "act_tired": &"Defeat",
+	"cheer_ready": &"Ready", "act_hurt": &"Hit", "act_tired": &"Defeat",
 }
 # The story so far. Every stage is saved the moment it begins.
 enum {TALK, CART, BANDITS, HUNT, REPORT, DONE}
@@ -392,7 +392,7 @@ func goal() -> Vector3:
 func nearby() -> bool:
 	return world.keeper != null and player.position.distance_to(World.KEEPER) <= 2.0
 
-# What E does here: talk, buy or nothing. All three stalls sell the same goods.
+# What E does here: talk or buy. Anywhere else it drinks a potion. All three stalls sell the same goods.
 func offer() -> String:
 	var stall := world.stall_near(player.position)
 	if stall != Vector3.INF:
@@ -419,7 +419,7 @@ func interact() -> void:
 			open_menu("ร้านค้า")
 			return
 		if deal.is_empty():
-			hud.show_objective()
+			_practice(&"Potion")
 			return
 		_clear_input()
 		visual.reset_pose()

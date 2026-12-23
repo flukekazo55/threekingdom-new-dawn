@@ -73,7 +73,7 @@ func _check_mouse() -> void:
 	_check(game.loose and is_zero_approx(game.rig.rotation.y), "Tab sets the cursor loose")
 	_click(MOUSE_BUTTON_LEFT)
 	_check(not game.loose and hero.action == &"", "The first click only takes the view back")
-	for pair: Array in [[KEY_Q, "guard"], [KEY_G, "potion"], [KEY_R, "cinematic"]]:
+	for pair: Array in [[KEY_Q, "guard"], [KEY_R, "cinematic"]]:
 		var event := InputEventKey.new()
 		event.physical_keycode = pair[0]
 		_check(event.is_action(pair[1]), "Key for " + pair[1])
@@ -146,9 +146,21 @@ func _run() -> void:
 	await _check_mouse()
 	player.position = start
 	await _walk("move_up", 54)
+	var before_talk := player.position
 	_check(game.nearby() and hud.prompt.visible, "Walk into 2 m range")
+	var flasks := game.battle.potions
+	game.battle.hp = 50
 	_key(KEY_E)
 	_check(game.page == 0 and hud.dialog.visible, "One press, one page")
+	_check(game.battle.potions == flasks and game.battle.hp == 50, "E beside the keeper talks and drinks nothing")
+	game._end_dialog()
+	player.position = Vector3(0, 0, 5.5)
+	_key(KEY_E)
+	_check(game.page == -1 and game.battle.potions == flasks - 1 and game.battle.hp > 50, "E elsewhere drinks a potion")
+	game.battle.potions = flasks
+	game.battle.hp = game.battle.max_hp()
+	player.position = before_talk
+	_key(KEY_E)
 	before = player.position
 	await _walk("move_down", 6)
 	_check(player.position.distance_to(before) < 0.005, "Pause walking while reading")
@@ -174,6 +186,8 @@ func _run() -> void:
 	_check(paused and hud.shade.visible, "Pause")
 	_key(KEY_ESCAPE)
 	_check(not paused and not hud.shade.visible, "Resume")
+	# The number and sparks of the potion must be gone before counting.
+	await _frames(120)
 	var population := game.world.get_child_count()
 	_check_scenery()
 	for i in 3:

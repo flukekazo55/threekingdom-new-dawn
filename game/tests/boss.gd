@@ -358,13 +358,13 @@ func _check_boss() -> void:
 	# Potions.
 	battle.sip = 0
 	battle.hp = 40
-	_press(&"potion")
+	_press(&"interact")
 	_check(battle.hp == 40 + 54 and battle.potions == 2, "A potion restores 35%%: %d" % battle.hp)
-	_press(&"potion")
+	_press(&"interact")
 	_check(battle.potions == 2, "A double press drinks once")
 	battle.sip = 0
 	battle.hp = battle.max_hp()
-	_press(&"potion")
+	_press(&"interact")
 	_check(battle.potions == 2, "Full health keeps the potion")
 	# Falling while helpers arrive.
 	battle.boss.enraged = true
@@ -372,7 +372,7 @@ func _check_boss() -> void:
 	battle.safe = 0
 	battle.hp = 1
 	battle.strike_hero(battle.boss.position, 26, 1.5)
-	_press(&"potion")
+	_press(&"interact")
 	_check(game.visual.down and battle.potions == 2, "No potion after falling")
 	await _frames(120)
 	_check(game.world.area == World.VILLAGE and battle.boss == null and battle.potions == 3 and game.story == Main.HUNT, "Back at the well with fresh potions")
@@ -442,7 +442,7 @@ func _fight_on(ticks: int) -> void:
 		if gap.length() < 1.5 and item.left < 0.75:
 			way += gap.normalized() if gap.length() > 0.05 else Vector3.RIGHT
 	if battle.hp < battle.max_hp() * 0.4:
-		_press(&"potion")
+		_press(&"interact")
 	if way != Vector3.ZERO:
 		# Out of the ring, dodging at the last moment.
 		game.hud.stick = Vector2(way.x, way.z).normalized()
