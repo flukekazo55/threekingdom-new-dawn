@@ -37,7 +37,7 @@ python3 tools/video/preview.py check "$frames/preview.mp4"
 mkdir -p .ai/tmp build
 "$GODOT" --path game --resolution 1280x720 --disable-vsync --fixed-fps 30 --write-movie "$PWD/.ai/tmp/jade.avi" --quit-after 360 res://scenes/Ultimate.tscn
 FFMPEG=$(python3 -B -c 'import sys; sys.path.insert(0, "tools/skills"); import manage; manage.isolate(); print(manage.ffmpeg())')
-"$FFMPEG" -n -i .ai/tmp/jade.avi -i game/assets/audio/music_dragon.ogg -map 0:v:0 -map 1:a:0 -vf 'scale=in_range=full:out_range=limited:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p' -colorspace bt709 -c:v libx264 -crf 16 -preset fast -c:a aac -b:a 192k -movflags +faststart build/GuanYu-GoldenCrown.mp4
+"$FFMPEG" -n -i .ai/tmp/jade.avi -i game/assets/audio/music_dragon.ogg -i game/assets/audio/film.ogg -filter_complex "[1:a][2:a]amix=2:normalize=0[sound]" -map 0:v:0 -map "[sound]" -vf 'scale=in_range=full:out_range=limited:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p' -colorspace bt709 -c:v libx264 -crf 16 -preset fast -c:a aac -b:a 192k -movflags +faststart build/GuanYu-GoldenCrown.mp4
 python3 tools/video/preview.py check build/GuanYu-GoldenCrown.mp4
 ```
 

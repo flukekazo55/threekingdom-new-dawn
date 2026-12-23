@@ -113,23 +113,43 @@ func _check_files() -> void:
 	_wipe()
 	await _reopen()
 	_check(game.save.status == Save.NONE and _purse() == [1, 0, 0, Main.TALK], "No file starts a new story")
-	_write('{"schema_version": 1, "level": 4, "exp": 50, "coins": 77, "story": 3, "settings": {"shadows": false, "sound": true, "shake": false, "mouse": 160, "volume": 40}}')
+	_write('{"schema_version": 1, "level": 4, "exp": 50, "coins": 77, "story": 3, "settings": {"shadows": false, "sound": true, "shake": false, "mouse": 160, "volume": 40, "music": 30, "effects": 50}}')
 	await _reopen()
 	_check(_purse() == [4, 50, 77, Main.HUNT], "Progress loads: %s" % [_purse()])
 	_check(battle.hp == battle.max_hp() and battle.max_hp() == 175, "Full health at the saved level")
 	_check(not game.get_node("Sun").shadow_enabled and game.steady and not game.hud.toggles["shadows"].button_pressed, "Settings load and take effect")
-	_check(game.hud.levels == {"mouse": 160, "volume": 40, "picture": 0} and is_equal_approx(AudioServer.get_bus_volume_linear(0), 0.4), "Mouse speed and volume load")
+	_check(game.hud.levels == {"mouse": 160, "volume": 40, "music": 30, "effects": 50, "picture": 0} and is_equal_approx(AudioServer.get_bus_volume_linear(0), 0.4), "Mouse speed and volume load")
 	var dials: Node = game.hud.dials
 	dials.get_child(0).get_node("More").pressed.emit()
 	game.hud.toggles["sound"].button_pressed = false
 	for i in 7:
 		dials.get_child(1).get_node("Less").pressed.emit()
-	_check(game.hud.levels == {"mouse": 180, "volume": 0, "picture": 0} and AudioServer.get_bus_volume_linear(0) < 0.001, "The buttons step and stop at the end")
+	_check(game.hud.levels == {"mouse": 180, "volume": 0, "music": 30, "effects": 50, "picture": 0} and AudioServer.get_bus_volume_linear(0) < 0.001, "The buttons step and stop at the end")
 	_check(not AudioServer.is_bus_mute(0) and game.hud.toggles["sound"].button_pressed, "Changing the volume turns sound back on")
 	dials.get_child(1).get_node("More").pressed.emit()
 	var kept: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Save.path)).settings
 	_check(kept.mouse == 180 and kept.volume == 10, "Both are saved at once")
-	await _check_picture(dials.get_child(2))
+	var sound := battle.sound
+	_check(is_equal_approx(sound.music, 0.3), "The music level loads")
+	game.hud.toggles["sound"].button_pressed = false
+	for i in 4:
+		dials.get_child(2).get_node("Less").pressed.emit()
+	sound.play("hit2")
+	_check(_heard() == ["amb_village"] and is_equal_approx(sound.players["hit2_%d" % sound.last["hit2"]].volume_linear, sound.EFFECTS * 0.5), "No music, but the effects stay at their own level")
+	_check(sound.on and is_equal_approx(AudioServer.get_bus_volume_linear(0), 0.1), "Sound is on again and the total is untouched")
+	dials.get_child(2).get_node("More").pressed.emit()
+	_heard()
+	_check(is_equal_approx(sound.players["music_village"].volume_linear, sound.MUSIC * 0.1), "The music returns at 10%")
+	game._open_film(World.VILLAGE, true)
+	_check(game.film.get_node("Score").volume_linear < 0.08 and game.film.get_node("Blade").volume_linear > 0.25, "The film's score and blade follow one each")
+	game._close_film()
+	for i in 6:
+		dials.get_child(3).get_node("Less").pressed.emit()
+	sound.play("hit2")
+	_check(_heard() == ["music_village"] and sound.players["hit2_%d" % sound.last["hit2"]].volume_linear == 0, "Music alone, without effects or birdsong")
+	kept = JSON.parse_string(FileAccess.get_file_as_string(Save.path)).settings
+	_check(kept.music == 10 and kept.effects == 0, "Each is saved")
+	await _check_picture(dials.get_child(4))
 	var turn := InputEventMouseMotion.new()
 	turn.relative = Vector2(100, 0)
 	game.reset_camera()
@@ -138,6 +158,8 @@ func _check_files() -> void:
 	game.reset_camera()
 	game.hud.set_level("mouse", 100)
 	game.hud.set_level("volume", 100)
+	game.hud.set_level("music", 100)
+	game.hud.set_level("effects", 100)
 	game.hud.toggles["shadows"].button_pressed = true
 	await _reopen()
 	_check(game.get_node("Sun").shadow_enabled and _purse() == [4, 50, 77, Main.HUNT], "A changed setting is saved with the progress")

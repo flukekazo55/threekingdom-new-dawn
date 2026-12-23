@@ -382,6 +382,15 @@ func _on_setting(key: String, value: Variant) -> void:
 				# Touching the volume means wanting to hear it.
 				hud.toggles["sound"].button_pressed = true
 				battle.sound.play("hit1")
+		"music":
+			battle.sound.music = value / 100.0
+			if not loading:
+				hud.toggles["sound"].button_pressed = true
+		"effects":
+			battle.sound.effects = value / 100.0
+			if not loading:
+				hud.toggles["sound"].button_pressed = true
+				battle.sound.play("hit1")
 		"shake":
 			steady = not value
 		"picture":
@@ -623,6 +632,8 @@ func _open_film(area: int, brief: bool) -> void:
 	world.hide()
 	player.hide()
 	$Sun.hide()
+	film.get_node("Score").volume_linear *= battle.sound.music
+	film.get_node("Blade").volume_linear *= battle.sound.effects
 	add_child(film)
 	if quality == 2:
 		film.view.environment.glow_enabled = false

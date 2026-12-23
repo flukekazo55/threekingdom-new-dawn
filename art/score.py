@@ -1,6 +1,6 @@
 """All music, written here for this game and played by recorded instruments (see sound_kit.py).
 
-.ai/venv/bin/python art/score.py [village field camp battle boss dragon win lose alert]
+.ai/venv/bin/python art/score.py [village field camp battle boss dragon film win lose alert]
 The home key is G# minor / B major because that is how the recorded zither was tuned.
 """
 import sys
@@ -333,12 +333,7 @@ def dragon() -> np.ndarray:
             p.play(SHORT[voice], at, 0.5, note(["G#2", "G#2", "B2", "B2", "C#3", "C#3", "D#3"][k]) + up, 0.7, 0, 0.85, 0.3, False)
     for k in range(18):
         p.hit("tom", 3.13 + k * 0.12, 0.25 + 0.2 * (k % 3 == 0), 0.3)
-    light, heavy, blows = list(effects.swing1()), list(effects.swing2()), list(effects.hit2())
-    for x, at in ((light[0], 3.13 - 0.36), (light[1], 3.55 - 0.36), (heavy[0], 4.27 - 0.52), (heavy[1], 8.12 - 0.52)):
-        p.add(x, at, 2.6, 0, 0.3)
-    p.add(blows[1], 8.16, 1.3, 0, 0.4)
     # the dragon coils: everything climbs into the release
-    p.add(next(effects.dragon()), 5.5, 0.9, 0, 0.3)
     p.hit("gong", 5.45, 0.8, 0.6)
     p.hit("bass", 5.45, 1, 0.5)
     for k, name in enumerate(("G#2", "B2", "C#3", "D#3", "F#3")):
@@ -367,6 +362,17 @@ def dragon() -> np.ndarray:
     return fade(p.mix(False, -15), 0.001, 0.9)
 
 
+def film() -> np.ndarray:
+    """The film's blade and dragon, apart from its music so that each follows its own volume setting."""
+    p = Piece(60, 12)
+    light, heavy, blows = list(effects.swing1()), list(effects.swing2()), list(effects.hit2())
+    for x, at in ((light[0], 3.13 - 0.36), (light[1], 3.55 - 0.36), (heavy[0], 4.27 - 0.52), (heavy[1], 8.12 - 0.52)):
+        p.add(x, at, 2.6, 0, 0.3)
+    p.add(blows[1], 8.16, 1.3, 0, 0.4)
+    p.add(next(effects.dragon()), 5.5, 0.9, 0, 0.3)
+    return fade(p.mix(False, -17), 0.001, 0.9)
+
+
 def boss() -> np.ndarray:
     """Juhani Junkala's finished track (CC0). Bars 18 to 36 of 45: the two bars that match best, for a shorter loop."""
     url = "https://opengameart.org/sites/default/files/Juhani%20Junkala%20-%20Epic%20Boss%20Battle%20%5BSeamlessly%20Looping%5D.wav"
@@ -380,10 +386,10 @@ def boss() -> np.ndarray:
 
 LENGTHS = {"village": 64 * 60 / 76, "field": 50, "camp": 48, "battle": 112 * 60 / 138}
 if __name__ == "__main__":
-    for name in sys.argv[1:] or ["village", "field", "camp", "battle", "boss", "dragon", "win", "lose", "alert"]:
+    for name in sys.argv[1:] or ["village", "field", "camp", "battle", "boss", "dragon", "film", "win", "lose", "alert"]:
         x = globals()[name]()
         if name in LENGTHS:
             assert abs(len(x) / RATE - LENGTHS[name]) < 0.001
         assert np.abs(x).max() <= 0.81, name
-        save(x, ("music_" if name not in ("win", "lose", "alert") else "") + name + ".ogg", 4)
+        save(x, ("music_" if name not in ("film", "win", "lose", "alert") else "") + name + ".ogg", 4)
         print(f"{name}: {len(x) / RATE:.2f} s, {loudness(x):.1f} LUFS, peak {np.abs(x).max():.2f}")

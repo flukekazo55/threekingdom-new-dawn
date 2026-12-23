@@ -33,6 +33,7 @@ func _ready() -> void:
 		ending = 9.7
 		cue = 1
 		$Score.play(elapsed)
+		$Blade.play(elapsed)
 	else:
 		# Clear the performing lane. The game world is never used as a stage.
 		city.keeper.hide()
@@ -149,5 +150,6 @@ func finish() -> void:
 		return
 	done = true
 	$Score.stop()
+	$Blade.stop()
 	set_process(false)
 	finished.emit()

@@ -52,7 +52,9 @@ const RED := Color("b93a2b")
 const RIM := Color("d9b26a")
 # Name, lowest, highest and step, all in percent.
 # Title, lowest, highest, step and what a new game starts with.
-const LEVELS := {"mouse": ["ความไวเมาส์", 20, 300, 20, 100], "volume": ["ระดับเสียง", 0, 100, 10, 100], "picture": ["คุณภาพภาพ", 0, 3, 1, 0]}
+const LEVELS := {"mouse": ["ความไวเมาส์", 20, 300, 20, 100], "volume": ["ระดับเสียงรวม", 0, 100, 10, 100],
+	"music": ["ระดับเสียงเพลง", 0, 100, 10, 100], "effects": ["ระดับเอฟเฟกต์", 0, 100, 10, 100],
+	"picture": ["คุณภาพภาพ", 0, 3, 1, 0]}
 const PICTURES := ["อัตโนมัติ", "ต่ำ", "กลาง", "สูง"]
 const EMOTION_TINT := Color("e2795b")
 const PAD_RADIUS := 76.0
@@ -398,7 +400,7 @@ func _make_light() -> void:
 
 # Room around and between things, smaller where the screen is.
 func _space_menu() -> void:
-	snug = compact or size.y < 660
+	snug = compact or size.y < 772
 	light.default_font_size = 15 if snug else 18
 	heading.add_theme_font_size_override("font_size", 22 if snug else 28)
 	purse.add_theme_font_size_override("font_size", 17 if snug else 21)
@@ -412,6 +414,12 @@ func _space_menu() -> void:
 		grid.add_theme_constant_override("v_separation", 6 if snug else 10)
 	switches.columns = 3 if snug else 1
 	dials.columns = 2 if snug else 1
+	# Small screens have no height for another row, so the buttons fill the empty place beside the last dial.
+	var home: Control = dials if snug else menu
+	if extras.get_parent() != home:
+		extras.reparent(home, false)
+		if home == menu:
+			menu.move_child(extras, credits.get_index())
 	facts.columns = 4 if snug else 2
 	for card: ShopCard in goods.values():
 		card.custom_minimum_size = Vector2(178, 190) if snug else Vector2(216, 292)
@@ -462,7 +470,7 @@ func _renew() -> void:
 		restart_requested.emit()
 		return
 	renew.set_meta("sure", true)
-	renew.text = "กดอีกครั้งเพื่อลบเซฟ"
+	renew.text = "ยืนยันลบเซฟ"
 	renew.add_theme_color_override("font_color", RED)
 	details.text = "เลเวล เงิน และเนื้อเรื่องจะหายทั้งหมด"
 
@@ -883,6 +891,7 @@ func show_menu(page: String) -> void:
 			_fact("EXP", need)
 		"ตั้งค่า":
 			dials.get_child(0).get_child(0).text = "ความไวกล้อง" if touch else LEVELS["mouse"][0]
+			reset.text = "คืนมุมกล้อง" if touch else "คืนมุมกล้อง  ·  X"
 			details.text = save_note
 		_:
 			details.text = "พักเกมชั่วคราว"

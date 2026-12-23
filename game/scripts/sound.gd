@@ -26,6 +26,9 @@ var asleep := false
 # What should be heard now. _process moves every loop towards it, so any change at any moment stays smooth.
 var track := ""
 var place := ""
+# The player's own levels. The air of a place counts as an effect.
+var music := 1.0
+var effects := 1.0
 # Seconds without music, while a sting has the stage.
 var hush := 0.0
 # The film brings its own score.
@@ -91,7 +94,9 @@ func play(effect: String, pitch := 1.0) -> void:
 		last[effect] = take
 		file = "%s_%d" % [effect, take]
 		pitch *= randf_range(0.95, 1.05)
+		players[file].volume_linear = EFFECTS * effects
 	else:
+		players[file].volume_linear = EFFECTS * music
 		hush = maxf(hush, players[file].stream.get_length() - 0.8)
 	players[file].pitch_scale = pitch
 	players[file].play()
@@ -110,9 +115,9 @@ func _process(delta: float) -> void:
 	for file: String in LOOPS:
 		var goal := 0.0
 		if not film and file == place:
-			goal = AMBIENCE
+			goal = AMBIENCE * effects
 		elif not film and hush == 0 and file == "music_" + track:
-			goal = MUSIC * (0.5 if get_tree().paused else 1.0)
+			goal = MUSIC * music * (0.5 if get_tree().paused else 1.0)
 		var player := players[file]
 		if goal > 0 and not player.playing:
 			player.play()
