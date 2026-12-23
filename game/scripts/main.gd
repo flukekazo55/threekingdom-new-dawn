@@ -6,6 +6,7 @@ const GuanYu = preload("res://scripts/guan_yu.gd")
 const Interface = preload("res://scripts/hud.gd")
 const Battle = preload("res://scripts/battle.gd")
 const Save = preload("res://scripts/save.gd")
+const Scenery = preload("res://scripts/scenery.gd")
 const SPEED := 4.0
 const RUN_SPEED := 6.0
 # Radians per pixel, for a finger and for a mouse that turns the view without a button.
@@ -74,7 +75,14 @@ var back_time := -1000
 var back_lost := false
 var zoom := 3.8
 # 0 is the full picture. Every step up is lighter to draw.
+const SHARPNESS := [1.0, 0.8, 0.5]
+const COARSENESS := [1.0, 2.0, 8.0]
+const PLANTS := [1.0, 0.7, 0.35]
+const SUN_REACH := [32.0, 32.0, 10.0]
 var quality := 0
+# The page saw no graphics card behind the browser (see html/head_include in export_presets.cfg).
+var weak := false
+var frame_at := 0
 var window := Vector2.ZERO
 var trial := 0.0
 var slow := 0
@@ -100,8 +108,14 @@ func _ready() -> void:
 	battle.won.connect(_on_won)
 	var data := save.read()
 	if DisplayServer.get_name() != "headless":
+		if OS.has_feature("web"):
+			# Sharp on phones, with everything on screen the same size as before.
+			get_window().content_scale_factor = DisplayServer.screen_get_scale()
 		var settings: Variant = data.get("settings")
 		$Sun.shadow_enabled = not (settings is Dictionary and settings.get("shadows") is bool and not settings.shadows)
+		weak = OS.has_feature("web") and JavaScriptBridge.eval("window.noGraphicsCard ? 1 : 0", true) == 1
+		var picture: Variant = settings.get("picture") if settings is Dictionary else null
+		hud.set_level("picture", int(picture) if picture is float else 0)
 		await _rehearse()
 	_load(data)
 	_travel(World.VILLAGE)
@@ -180,16 +194,29 @@ func _frames(count: int) -> void:
 		await get_tree().process_frame
 
 # Watches the pace in two-second windows and trades sharpness for smoothness on slower machines.
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	_watch_mouse()
-	if get_tree().paused or film or settled or delta > 0.25:
+	# Real time: Godot's own clock runs slow once a frame takes longer than 0.13 s.
+	var now := Time.get_ticks_usec()
+	var gap := (now - frame_at) / 1e6
+	frame_at = now
+	if get_tree().paused or film or DisplayServer.get_name() == "headless":
 		window = Vector2.ZERO
 		return
-	window += Vector2(delta, 1)
+	_pace(gap)
+
+func _pace(gap: float) -> void:
+	if settled or hud.levels["picture"] != 0:
+		return
+	# Capped, so one hitch or a hidden tab does not look like a slow machine.
+	window += Vector2(minf(gap, 0.5), 1)
 	if window.x < 2.0:
 		return
 	var pace := window.x / window.y
 	window = Vector2.ZERO
+	if pace > 1.0 / 25.0 and quality < 2:
+		_set_quality(2)
+		return
 	slow = slow + 1 if pace > 1.0 / 45.0 else 0
 	if slow < 2:
 		return
@@ -208,11 +235,23 @@ func _set_quality(step: int) -> void:
 	quality = step
 	var view := get_viewport()
 	view.msaa_3d = Viewport.MSAA_2X if step == 0 else Viewport.MSAA_DISABLED
-	view.scaling_3d_scale = [1.0, 0.8, 0.6][step]
+	# Drawn by the processor alone, only the number of pixels matters.
+	view.scaling_3d_scale = 0.35 if weak and step == 2 else SHARPNESS[step]
+	view.mesh_lod_threshold = COARSENESS[step]
+	Scenery.plants = PLANTS[step]
+	for patch in get_tree().get_nodes_in_group("plants"):
+		Scenery.thin(patch)
 	RenderingServer.directional_shadow_atlas_set_size(2048 if step == 0 else 1024, true)
 	$Daylight.environment.glow_enabled = step < 2
 	# Shorter, not off: a sun without shadows needs new shaders and would freeze the game.
-	$Sun.directional_shadow_max_distance = 32.0 if step < 2 else 10.0
+	$Sun.directional_shadow_max_distance = SUN_REACH[step]
+
+func _choose_picture(choice: int) -> void:
+	window = Vector2.ZERO
+	trial = 0.0
+	slow = 0
+	settled = false
+	_set_quality(3 - choice if choice else 2 if weak else 0)
 
 # --- progress ---------------------------------------------------------------------
 
@@ -232,7 +271,7 @@ func _load(data: Dictionary) -> void:
 				hud.toggles[key].button_pressed = settings[key]
 		for key: String in hud.LEVELS:
 			if settings.has(key):
-				hud.set_level(key, Save.whole(settings, key, hud.LEVELS[key][1], hud.LEVELS[key][2]) if settings[key] is float else 100)
+				hud.set_level(key, Save.whole(settings, key, hud.LEVELS[key][1], hud.LEVELS[key][2]) if settings[key] is float else hud.LEVELS[key][4])
 	loading = false
 	match save.status:
 		Save.LOADED:
@@ -342,6 +381,8 @@ func _on_setting(key: String, value: Variant) -> void:
 				battle.sound.play("hit1")
 		"shake":
 			steady = not value
+		"picture":
+			_choose_picture(value)
 	_save()
 
 # Wake up beside the well with nothing gained and nothing lost.
@@ -577,6 +618,9 @@ func _open_film(area: int, brief: bool) -> void:
 	player.hide()
 	$Sun.hide()
 	add_child(film)
+	if quality == 2:
+		film.view.environment.glow_enabled = false
+		film.get_node("Sun").directional_shadow_max_distance = SUN_REACH[quality]
 
 func _close_film() -> void:
 	film.hide()

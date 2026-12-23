@@ -8,7 +8,12 @@ const SURFACES := preload("res://assets/scenery/surfaces.png")
 const RELIEF := preload("res://assets/scenery/surfaces_normal.png")
 const FLAT := ["Grass", "Flower", "FarTree", "Pebble", "Slab0", "Slab1", "Slab2", "Slab3", "Reed", "Shrub", "Pagoda", "Rampart", "Pennant"]
 
+const PLANTS := ["Grass", "Flower", "Reed"]
+
 const PLOT := 9.0
+
+# The share of the plants that is drawn.
+static var plants := 1.0
 
 var meshes := {}
 var placed := {}
@@ -44,7 +49,14 @@ func build(parent: Node3D) -> void:
 			# Room for the wind.
 			node.extra_cull_margin = 0.4
 			parent.add_child(node)
+			if piece in PLANTS:
+				node.add_to_group("plants")
+				thin(node)
 	placed.clear()
+
+# Plants are placed in random order, so leaving out the last ones thins them evenly.
+static func thin(patch: MultiMeshInstance3D) -> void:
+	patch.multimesh.visible_instance_count = ceili(patch.multimesh.instance_count * plants)
 
 # Every item is [transform, colour] or [transform, colour, custom data].
 static func batch(mesh: Mesh, items: Array, material: Material) -> MultiMeshInstance3D:

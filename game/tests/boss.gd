@@ -60,6 +60,55 @@ func _write(text: String, end := "") -> void:
 func _purse() -> Array:
 	return [battle.level, battle.exp_points, battle.coins, game.story]
 
+# How many grass, flower and reed clumps are drawn, against how many are planted.
+func _plants() -> float:
+	var drawn := 0
+	var planted := 0
+	for patch: MultiMeshInstance3D in get_nodes_in_group("plants"):
+		drawn += patch.multimesh.visible_instance_count
+		planted += patch.multimesh.instance_count
+	return float(drawn) / planted
+
+func _paces(gap: float, seconds: float) -> void:
+	for i in ceili(seconds / gap):
+		game._pace(gap)
+
+func _check_picture(dial: Node) -> void:
+	_check(game.quality == 0 and is_equal_approx(_plants(), 1.0), "An old save starts with the full picture")
+	_paces(1.0 / 60, 5)
+	game._pace(30.0)
+	_paces(1.0 / 60, 5)
+	_check(game.quality == 0, "A hidden tab does not cost any picture")
+	_paces(1.0 / 40, 4.2)
+	_check(game.quality == 1, "Slightly slow trades a little")
+	_paces(1.0 / 40, 4.2)
+	_paces(1.0 / 40, 4.2)
+	_check(game.quality == 2 and game.settled, "Still slow trades the rest and stops there")
+	game._choose_picture(0)
+	_paces(1.0, 4)
+	_check(game.quality == 2 and root.scaling_3d_scale < 0.6 and _plants() < 0.4, "One frame a second drops to the lightest picture within 4 s")
+	game.world.load_area(World.FIELD)
+	_check(_plants() < 0.4, "The next area is thinned too")
+	game.world.load_area(World.VILLAGE)
+	await process_frame
+	game._choose_picture(0)
+	_paces(1.0 / 30, 4.1)
+	_paces(1.0 / 30, 4.1)
+	_paces(1.0 / 30, 4.1)
+	_check(game.quality == 1 and game.settled, "A browser held at 30 a second keeps most of the picture")
+	for i in 5:
+		dial.get_node("More").pressed.emit()
+	_check(game.hud.levels["picture"] == 3 and game.hud.readouts["picture"].text == "สูง" and game.quality == 0, "High by hand")
+	_paces(1.0, 9)
+	_check(game.quality == 0, "A choice by hand is never overruled")
+	dial.get_node("Less").pressed.emit()
+	dial.get_node("Less").pressed.emit()
+	_check(game.quality == 2 and game.hud.toggles["shadows"].button_pressed == game.get_node("Sun").shadow_enabled, "Low by hand leaves the shadow switch alone")
+	await _reopen()
+	_check(game.hud.levels["picture"] == 1 and game.quality == 2, "The choice is kept")
+	game.hud.set_level("picture", 0)
+	_check(game.quality == 0 and is_equal_approx(_plants(), 1.0), "Automatic starts from the full picture again")
+
 func _check_files() -> void:
 	_wipe()
 	await _reopen()
@@ -69,17 +118,18 @@ func _check_files() -> void:
 	_check(_purse() == [4, 50, 77, Main.HUNT], "Progress loads: %s" % [_purse()])
 	_check(battle.hp == battle.max_hp() and battle.max_hp() == 175, "Full health at the saved level")
 	_check(not game.get_node("Sun").shadow_enabled and game.steady and not game.hud.toggles["shadows"].button_pressed, "Settings load and take effect")
-	_check(game.hud.levels == {"mouse": 160, "volume": 40} and is_equal_approx(AudioServer.get_bus_volume_linear(0), 0.4), "Mouse speed and volume load")
+	_check(game.hud.levels == {"mouse": 160, "volume": 40, "picture": 0} and is_equal_approx(AudioServer.get_bus_volume_linear(0), 0.4), "Mouse speed and volume load")
 	var dials: Node = game.hud.dials
 	dials.get_child(0).get_node("More").pressed.emit()
 	game.hud.toggles["sound"].button_pressed = false
 	for i in 7:
 		dials.get_child(1).get_node("Less").pressed.emit()
-	_check(game.hud.levels == {"mouse": 180, "volume": 0} and AudioServer.get_bus_volume_linear(0) < 0.001, "The buttons step and stop at the end")
+	_check(game.hud.levels == {"mouse": 180, "volume": 0, "picture": 0} and AudioServer.get_bus_volume_linear(0) < 0.001, "The buttons step and stop at the end")
 	_check(not AudioServer.is_bus_mute(0) and game.hud.toggles["sound"].button_pressed, "Changing the volume turns sound back on")
 	dials.get_child(1).get_node("More").pressed.emit()
 	var kept: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Save.path)).settings
 	_check(kept.mouse == 180 and kept.volume == 10, "Both are saved at once")
+	await _check_picture(dials.get_child(2))
 	var turn := InputEventMouseMotion.new()
 	turn.relative = Vector2(100, 0)
 	game.reset_camera()

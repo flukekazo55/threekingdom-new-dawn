@@ -51,7 +51,9 @@ const FAINT := Color("80695a")
 const RED := Color("b93a2b")
 const RIM := Color("d9b26a")
 # Name, lowest, highest and step, all in percent.
-const LEVELS := {"mouse": ["ความไวเมาส์", 20, 300, 20], "volume": ["ระดับเสียง", 0, 100, 10]}
+# Title, lowest, highest, step and what a new game starts with.
+const LEVELS := {"mouse": ["ความไวเมาส์", 20, 300, 20, 100], "volume": ["ระดับเสียง", 0, 100, 10, 100], "picture": ["คุณภาพภาพ", 0, 3, 1, 0]}
+const PICTURES := ["อัตโนมัติ", "ต่ำ", "กลาง", "สูง"]
 const EMOTION_TINT := Color("e2795b")
 const PAD_RADIUS := 76.0
 const ACTION_RADIUS := 30.0
@@ -436,7 +438,7 @@ func _dial(key: String) -> void:
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
 	row.add_child(title)
 	var readout := Label.new()
-	readout.custom_minimum_size.x = 56
+	readout.custom_minimum_size.x = 76
 	readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	readouts[key] = readout
 	for way: int in [-1, 1]:
@@ -447,11 +449,11 @@ func _dial(key: String) -> void:
 		button.add_theme_font_override("font", bold)
 		if way < 0:
 			row.add_child(readout)
-	set_level(key, 100)
+	set_level(key, LEVELS[key][4])
 
 func set_level(key: String, value: int) -> void:
 	levels[key] = clampi(value, LEVELS[key][1], LEVELS[key][2])
-	readouts[key].text = "%d%%" % levels[key]
+	readouts[key].text = PICTURES[levels[key]] if key == "picture" else "%d%%" % levels[key]
 	setting_changed.emit(key, levels[key])
 
 # Starting over erases the save, so it takes a second press.
