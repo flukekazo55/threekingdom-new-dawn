@@ -1,6 +1,6 @@
 # Three Kingdoms Endless War
 
-เดโมเนื้อเรื่องสั้นหนึ่งตอน ให้คุณเลือกเล่นเป็นกวนอูหรือเตียวหุย ฝึกท่าในเมืองชิงหลิว เดินไปคุยกับผู้ดูแลคลังข้างบ่อน้ำ ตามรอยเกวียนเสบียงผ่านทุ่งต้นอ้อไปปราบ[เตียวก๊กในค่ายโพกผ้าเหลือง](docs/screenshots/boss.png) แล้วกลับมารับรางวัล เกมใช้ Godot 4 Standard กับ GDScript เล่นคนเดียวในเครื่อง เกมบันทึกความคืบหน้าให้เอง
+เดโมเนื้อเรื่องสั้นหนึ่งตอน ให้คุณเลือกเล่นเป็นกวนอู เตียวหุย หรือจูล่ง ฝึกท่าในเมืองชิงหลิว เดินไปคุยกับผู้ดูแลคลังข้างบ่อน้ำ ตามรอยเกวียนเสบียงผ่านทุ่งต้นอ้อไปปราบ[เตียวก๊กในค่ายโพกผ้าเหลือง](docs/screenshots/boss.png) แล้วกลับมารับรางวัล เกมใช้ Godot 4 Standard กับ GDScript เล่นคนเดียวในเครื่อง เกมบันทึกความคืบหน้าให้เอง
 
 ![กวนอูถือง้าวมังกรเขียวที่เมืองชิงหลิว](docs/screenshots/guan-yu.png)
 
@@ -55,6 +55,7 @@ python3 tools/cloudflare_pages.py
 |---|---|---|---|
 | กวนอู ง้าวมังกรเขียว | ฟันกวาด ฟันย้อน ผ่าลง | ง้าวผ่าธาร | มังกรหยก |
 | [เตียวหุย](docs/screenshots/zhang-fei.png) ทวนอสรพิษ | แทงพุ่ง กวาดกลับ ฟาดลง | พายุหมุน กวาดรอบตัว | [คำรามสะพานฉางปั่น แท่งหินทะลุพื้น](docs/screenshots/zhang-fei-ultimate.png) |
+| [จูล่ง](docs/screenshots/zhao-yun.png) ทวนมังกรหยก | แทงสองครั้ง หมุนตัวกวาด ตีลังกาทิ่มลง | ทวนร้อยบุปผา แทงรัวเป็นพัด | [มังกรเงินเจ็ดทะลวง พุ่งทะลวงเจ็ดครั้ง](docs/screenshots/zhao-yun-ultimate.png) |
 
 ## ฝึกใช้ท่ากวนอู
 
@@ -183,15 +184,16 @@ export GODOT=godot
 ```sh
 blender -b art/guan_yu.blend --python-exit-code 1 -P art/check_poses.py
 blender -b art/zhang_fei.blend --python-exit-code 1 -P art/check_poses.py
+blender -b art/zhao_yun.blend --python-exit-code 1 -P art/check_poses.py
 blender -b art/guan_yu.blend --python-exit-code 1 -P art/turnaround.py
 blender -b art/guan_yu.blend --python-exit-code 1 -P art/turnaround.py -- --portrait
 ```
 
 อาคาร ต้นไม้ และของในฉากสร้างใหม่ได้ด้วย `blender -b --factory-startup --python-exit-code 1 -P art/scenery.py` ซึ่งเขียนทับ `art/scenery.blend` และไฟล์ใน `game/assets/scenery/`
 
-ไอคอน 3D สร้างใหม่ได้ด้วย `blender -b art/guan_yu.blend --python-exit-code 1 -P art/icons.py` ซึ่งเขียนทับ `game/assets/interface/icons.png` ใช้ `art/zhang_fei.blend` แทนเพื่อสร้าง `icons_zhang_fei.png` ส่วนภาพในหน้าเลือกขุนพลมาจาก `art/portraits.py`
+ไอคอน 3D สร้างใหม่ได้ด้วย `blender -b art/guan_yu.blend --python-exit-code 1 -P art/icons.py` ซึ่งเขียนทับ `game/assets/interface/icons.png` ใช้ `art/zhang_fei.blend` หรือ `art/zhao_yun.blend` แทนเพื่อสร้าง `icons_zhang_fei.png` หรือ `icons_zhao_yun.png` ส่วนภาพในหน้าเลือกขุนพลมาจาก `art/portraits.py`
 
-มังกรในคัตซีนสร้างใหม่ได้ด้วย `blender -b --factory-startup --python-exit-code 1 -P art/jade_dragon.py` ซึ่งเขียนทับ `art/jade_dragon.blend` และ ก้อนหินกับรอยแตกในไม้ตายของเตียวหุยใช้ `art/quake.py` และตัวเตียวหุยใช้ `art/zhang_fei.py` แบบเดียวกัน
+มังกรในคัตซีนสร้างใหม่ได้ด้วย `blender -b --factory-startup --python-exit-code 1 -P art/jade_dragon.py` ซึ่งเขียนทับ `art/jade_dragon.blend` และ ก้อนหินกับรอยแตกในไม้ตายของเตียวหุยใช้ `art/quake.py` และตัวเตียวหุยใช้ `art/zhang_fei.py` ส่วนจูล่งใช้ `art/zhao_yun.py` และเงากับแสงทวนในไม้ตายใช้ `art/lances.py` แบบเดียวกัน
 
 [ข้อกำหนดเกม](PROMPT-new.md) · [แผนงาน](docs/ROADMAP.md) · [ผลทดสอบและภาพจริง](PROGRESS.md) · [ที่มาของงาน](ASSETS.md)
 

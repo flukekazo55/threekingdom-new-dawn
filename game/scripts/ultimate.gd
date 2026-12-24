@@ -15,15 +15,19 @@ const ACTS: Array[Array] = [
 	[[2.72, &"Combo"], [5.5, &"Skill"], [9.62, &"Victory"]],
 	# A whirl, a thrust at the viewer, then the shout of Changban bridge: he leaps, stamps at 6.57 and lets go at 8.13.
 	[[2.72, &"Skill"], [4.4, &"Attack"], [5.4, &"Roar"], [9.75, &"Victory"]],
+	# Three strokes, then the charge: he calls, sinks and flies off at 6.52, and stands again at 8.
+	[[2.72, &"Combo"], [5.4, &"Charge"], [9.75, &"Victory"]],
 ]
 # When each of them says the name of the move, inside the part that battles show too.
-const CALL: Array[Vector2] = [Vector2(5.45, 6.3), Vector2(7.0, 7.8)]
+const CALL: Array[Vector2] = [Vector2(5.45, 6.3), Vector2(7.0, 7.8), Vector2(5.45, 6.3)]
 # What the sky turns into while each general's power gathers, then its light, its haze and the flash of the blow.
 const NIGHT: Array[Dictionary] = [
 	{"zenith": Color("0b1a35"), "horizon": Color("1d5a63"), "peaks": Color("0d2c3c"), "cloud_lit": Color("3f8f8c"), "cloud_shade": Color("12304a"),
 		"sun_glow": Color("1f7a68"), "light": Color(0.12, 1, 0.7), "haze": Color("0e4d60"), "flash": Color(0.73, 1, 0.92)},
 	{"zenith": Color("4b3a44"), "horizon": Color("e0a45c"), "peaks": Color("6e4a3c"), "cloud_lit": Color("d9a86c"), "cloud_shade": Color("5a4240"),
 		"sun_glow": Color("ffc070"), "light": Color(1, 0.62, 0.25), "haze": Color("a87a4e"), "flash": Color(1, 0.95, 0.82)},
+	{"zenith": Color("0c1638"), "horizon": Color("4d6fb4"), "peaks": Color("1c2c56"), "cloud_lit": Color("93b2ea"), "cloud_shade": Color("243364"),
+		"sun_glow": Color("a9c9ff"), "light": Color(0.5, 0.74, 1), "haze": Color("37508c"), "flash": Color(0.88, 0.95, 1)},
 ]
 var who := Heroes.GUAN_YU
 var words: Array[Vector3] = []
@@ -123,6 +127,9 @@ func _speak(t: float) -> void:
 		# Rounded lips draw the breath, then the shout tears them open until it dies away.
 		var roar := smoothstep(8.07, 8.16, t) * (1.0 - smoothstep(9.05, 9.35, t))
 		hero.voice = Vector2(lerpf(0.3 * smoothstep(call.y, call.y + 0.15, t), 1.4 + 0.05 * sin(t * 47.0), roar), lerpf(0.55, 1.08, roar))
+	elif who == Heroes.ZHAO_YUN and t > Heroes.Lance.HOME:
+		# Back on his feet he only smiles.
+		hero.voice = Vector2(0, 1.12)
 
 func _shot(eye: Vector3, aim: Vector3, fov: float) -> void:
 	view.position = center + eye
@@ -169,9 +176,47 @@ func _shout_camera(t: float) -> void:
 		view.h_offset = jolt * sin(t * 71.0)
 		view.v_offset = jolt * sin(t * 93.0 + 1.0)
 
+func _charge_camera(t: float) -> void:
+	view.h_offset = 0.0
+	view.v_offset = 0.0
+	if t < 2.15:
+		# Beside him at first, the scarf flying, then round to the front.
+		var u := smoothstep(0, 2.15, t)
+		_shot(Vector3(2.7, 0.45, -0.6).lerp(Vector3(1.0, 0.9, 2.6), u), Vector3(0, 0.75, -1.5 * (1.0 - u)), 42)
+	elif t < 2.72:
+		_shot(Vector3(-0.4 + (t - 2.15) * 0.25, 1.04, 1.4), Vector3(0, 0.99, 0), 27)
+	elif t < 5.3:
+		var u := (t - 2.72) / 2.58
+		_shot(Vector3(-1.2 + 2.2 * u, 0.6 + 0.4 * u, 3.5), Vector3(0, 0.86, 0.2), 42)
+	elif t < 6.4:
+		var u := smoothstep(5.3, 6.4, t)
+		_shot(Vector3(-0.5 + 0.25 * u, 1.0, 1.75 - 0.25 * u), Vector3(0.02, 0.96, 0), 33)
+	elif t < 6.6:
+		_shot(Vector3(-0.9, 0.35, 2.7), Vector3(0, 0.62, 0), 44)
+	elif t < 7.9:
+		# From above, so the star can be read, but under the roof of the field gate.
+		var u := (t - 6.6) / 1.3
+		_shot(Vector3(-2.4 + 1.5 * u, 2.9 - 0.2 * u, 3.9), Vector3(0, 0.25, 0), 60)
+	elif t < 8.15:
+		_shot(Vector3(-0.55, 0.6, 2.6 - 0.3 * (t - 7.9)), Vector3(0.05, 0.78, 0), 38)
+	elif t < 9.7:
+		var u := 1.0 - exp(-(t - 8.15) * 4.0)
+		_shot(Vector3(-0.55, 0.6, 2.52).lerp(Vector3(-1.2, 1.6 + 0.35 * (t - 8.15), 4.9), u), Vector3(0.05, 0.78 + 0.25 * u, 0), 38 + 10 * u)
+	else:
+		var u := smoothstep(9.7, 12.0, t)
+		_shot(Vector3(1.3 - 0.6 * u, 0.5, 3.0 - 0.3 * u), Vector3(0, 0.88, 0), 40)
+	if not steady:
+		var since := t - Heroes.Lance.START
+		var jolt := 0.025 * exp(-fposmod(since, Heroes.Lance.LEG) * 20.0) if since > 0 and t < Heroes.Lance.HOME else 0.0
+		jolt += 0.07 * exp(-(t - 8.16) * 5.0) if t >= 8.16 else 0.0
+		view.h_offset = jolt * sin(t * 71.0)
+		view.v_offset = jolt * sin(t * 93.0 + 1.0)
+
 func _camera(t: float) -> void:
 	if who == Heroes.ZHANG_FEI:
 		_shout_camera(t)
+	elif who == Heroes.ZHAO_YUN:
+		_charge_camera(t)
 	elif t < 2.4:
 		var u := smoothstep(0, 2.7, t)
 		_shot(Vector3(-1.23, 2.15, 4.6).lerp(Vector3(-0.36, 0.87, 2.78),u), Vector3(0, 0.87, 0), 43-4*u)
@@ -230,6 +275,10 @@ func _process(delta: float) -> void:
 		if who == Heroes.ZHANG_FEI:
 			var leap := clampf((t - 5.85) / (STAMP - 5.85), 0.0, 1.0)
 			hero.position.y = center.y + 0.85 * sin(PI * pow(leap, 1.25))
+		elif who == Heroes.ZHAO_YUN:
+			var where := Heroes.Lance.path(t)
+			hero.position = center + where.origin
+			hero.basis = where.basis
 		elif t >= 5.5 and t < 7.8:
 			speed = 0.264
 		elif t >= 7.8 and t < 8.36:

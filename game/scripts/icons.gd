@@ -13,7 +13,7 @@ const ORDER: Array[StringName] = [
 
 # The general who is playing. The pictures that show a face or a weapon differ.
 static var who := 0
-const SPEAR := preload("res://assets/interface/icons_zhang_fei.png")
+const OWN: Array[Texture2D] = [null, preload("res://assets/interface/icons_zhang_fei.png"), preload("res://assets/interface/icons_zhao_yun.png")]
 const SPEAR_ORDER: Array[StringName] = [
 	&"Attack", &"Skill", &"Movie", &"Blade", &"สถานะ",
 	&"Salute", &"Victory", &"Ready", &"Hit", &"Defeat",
@@ -24,8 +24,8 @@ static func paint(on: CanvasItem, id: StringName, middle: Vector2, side: float) 
 	var sheet := SHEET
 	var cell := ORDER.find(id)
 	var columns := COLUMNS
-	if who == 1 and id in SPEAR_ORDER:
-		sheet = SPEAR
+	if OWN[who] and id in SPEAR_ORDER:
+		sheet = OWN[who]
 		cell = SPEAR_ORDER.find(id)
 		columns = SPEAR_COLUMNS
 	if cell >= 0:

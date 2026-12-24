@@ -72,7 +72,7 @@ func _ready() -> void:
 	animator.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	for clip: StringName in LOOPS:
 		animator.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
-	face = Face.new(skeleton, "GuanYu" if cloak else "ZhangFei")
+	face = Face.new(skeleton, "GuanYu" if cloak else "ZhaoYun" if skeleton.has_node("ZhaoYun") else "ZhangFei")
 	animator.mixer_applied.connect(face.show)
 	animator.play(&"Idle")
 	animator.advance(0.0)

@@ -1,6 +1,7 @@
 """Render the general of the open file for the choice of heroes.
 blender -b art/guan_yu.blend --python-exit-code 1 -P art/portraits.py
 blender -b art/zhang_fei.blend --python-exit-code 1 -P art/portraits.py
+blender -b art/zhao_yun.blend --python-exit-code 1 -P art/portraits.py
 """
 from math import radians
 from pathlib import Path
@@ -35,7 +36,8 @@ rig.animation_data.action = bpy.data.actions['Idle']
 scene.frame_set(7)
 turn = Matrix.Rotation(radians(-8),4,'Z') @ Matrix.Rotation(radians(84),4,'X')
 camera.matrix_world = Matrix.Translation((.03,0,.84)) @ turn @ Matrix.Translation((0,0,6))
-camera.data.ortho_scale = 1.72
+# Leave room for the taller crest and the outer fold of the scarf.
+camera.data.ortho_scale = 1.82 if who == 'zhao_yun' else 1.72
 scene.render.resolution_x = scene.render.resolution_y = 448
 scene.render.filepath = str(OUT/f'{who}.png')
 bpy.ops.render.render(write_still=True)

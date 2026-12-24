@@ -363,6 +363,7 @@ func _run() -> void:
 	await _check_faces()
 	await _check_cloak()
 	await _check_zhang_fei()
+	await _check_zhao_yun()
 	print("Guan Yu: %d checks, %d failures" % [count,failures])
 	game.queue_free()
 	await process_frame
@@ -378,7 +379,7 @@ func _check_zhang_fei() -> void:
 	game.open_menu("สถานะ")
 	_check(hud.swap.visible, "The status page leads to the generals")
 	hud.swap.pressed.emit()
-	_check(paused and hud.cast.visible and hud.cast.get_child_count() == 2 and hud.cast.get_child(0).chosen, "Two generals to choose from")
+	_check(paused and hud.cast.visible and hud.cast.get_child_count() == 3 and hud.cast.get_child(0).chosen, "Three generals to choose from")
 	game.world.area = game.World.FIELD
 	hud.cast.get_child(1).pressed.emit()
 	_check(game.visual == old and hud.who == Heroes.GUAN_YU, "No change of general away from the village")
@@ -446,7 +447,67 @@ func _check_zhang_fei() -> void:
 	game._load({"level": 2.0})
 	_check(hud.who == Heroes.GUAN_YU and game.visual.skeleton.has_node("GreenDragon"), "An older save plays Guan Yu")
 	game._load({"hero": 99.0})
-	_check(hud.who == Heroes.ZHANG_FEI, "An unknown general falls back to one that exists")
+	_check(hud.who == Heroes.ZHAO_YUN, "An unknown general falls back to one that exists")
+
+func _check_zhao_yun() -> void:
+	var hud := game.hud
+	game._cast(Heroes.GUAN_YU)
+	game._cast(Heroes.ZHAO_YUN)
+	await _frames(2)
+	hero = game.visual
+	_check(game.player.find_children("*", "Skeleton3D", true, false).size() == 1 and hero.skeleton.has_node("ZhaoYun"), "Zhao Yun steps in")
+	_check(hud.stats.text.contains("จูล่ง") and _menu_move(&"Skill").text == "ทวนร้อยบุปผา" and hud.pads[&"Skill"].caption == "แทงรัว", "Names follow him too")
+	_check(hud.Icons.OWN.size() == Heroes.CAST.size() and hud.Icons.who == Heroes.ZHAO_YUN, "Every general has his icons")
+	_check_skin("DragonSpear", Vector3(1.44, 0.0, 0.0), 0.86, 16)
+	_press(&"combo")
+	var played: Array[StringName] = []
+	for i in 170:
+		if hero.action != &"" and not hero.action in played:
+			played.append(hero.action)
+		await physics_frame
+	_check(played == Hero.COMBO and hero.action == &"", "Two thrusts, a spin and a dive in one combo")
+	# The flurry fans out in front of him and comes back between the thrusts.
+	_press(&"skill")
+	var angles: Array[float] = []
+	var ahead: Array[float] = []
+	for i in 100:
+		var blade := hero.blade()
+		if blade:
+			var way: Vector3 = hero.global_basis.inverse() * (blade[1] - blade[0])
+			angles.append(rad_to_deg(atan2(way.x, way.z)))
+			ahead.append((hero.global_transform.affine_inverse() * blade[1]).z)
+		await physics_frame
+	var thrusts := range(1, ahead.size() - 1).filter(func(i: int) -> bool: return ahead[i] > 1.2 and ahead[i] >= ahead[i - 1] and ahead[i] > ahead[i + 1]).size()
+	_check(angles.max() - angles.min() > 40 and thrusts >= 3 and hero.action == &"", "The flurry covers %d degrees in %d thrusts" % [angles.max() - angles.min(), thrusts])
+	# Seven passes that meet end to end, all inside the clear lane, and home again before the blow.
+	var Lance := Heroes.Lance
+	var far := Vector2.ZERO
+	var leap := 0.0
+	var last := Vector3.ZERO
+	for i in 1000:
+		var at := Lance.path(6.0 + i * 0.003).origin
+		leap = maxf(leap, at.distance_to(last))
+		far = far.max(Vector2(absf(at.x), absf(at.z)))
+		last = at
+	_check(leap < 0.2 and far.x < 2.0 and far.y < 3.0 and far.y > 2.5, "His path has no jumps and stays on the road: %s" % far)
+	_check(Lance.path(8.14) == Transform3D.IDENTITY and Lance.path(6.5) == Transform3D.IDENTITY and Lance.HOME < 8.0, "He starts and ends where he stood")
+	for step: float in [1.0 / 60.0, 0.07]:
+		game._open_film(game.World.FIELD, true, Heroes.ZHAO_YUN)
+		var film := game.film
+		film.set_process(false)
+		var out := 0.0
+		var seen := {}
+		var still := true
+		while not film.done and film.elapsed < 9.65:
+			film._process(step)
+			out = maxf(out, film.hero.position.distance_to(film.center))
+			seen[film.hero.action] = true
+			still = still and (film.elapsed < 8.25 or film.hero.position == film.center and film.hero.rotation == Vector3.ZERO)
+		_check(out > 1.5 and still and seen.has(&"Charge"), "He charges and comes home at %d frames a second" % roundi(1.0 / step))
+		film.spirit.display(9.69)
+		_check(not film.spirit.visible, "The light is gone before the fight goes on")
+		game._close_film()
+		await _frames(2)
 
 # Height of the opening, as the skin sees it.
 func _gap(face: Hero.Face) -> float:
@@ -496,7 +557,7 @@ func _check_faces() -> void:
 	_check(hero.action == &"Guard" and hero.skeleton.get_bone_pose_position(hero.face.ids["jaw"]).distance_to(jaw) < 0.001, "A long guard leaves the face in place")
 	Input.action_release("guard")
 	await _frames(60)
-	# Both generals call out the move, in the whole film and in the short one of a fight.
+	# All of them call out the move, in the whole film and in the short one of a fight.
 	for who in Heroes.CAST.size():
 		for brief: bool in [false, true]:
 			game._open_film(game.World.FIELD if brief else game.World.VILLAGE, brief, who)

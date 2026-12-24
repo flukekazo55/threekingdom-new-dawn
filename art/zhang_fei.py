@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE))
 import motions
 import townsfolk_kit as kit
-from townsfolk_kit import HAIR, PLAIN, WEAVE, Person, curve, ease, patterns, rgb
+from townsfolk_kit import HAIR, PLAIN, WEAVE, Person, curve, drape, ease, fist, patterns, rgb, shape
 
 # A big head on broad shoulders: everything above the neck is grown by GROW.
 GROW, CHIN = 1.13, vec((0,.79,0))
@@ -73,25 +73,8 @@ ROBE, LEAF = rgb('21444e'), rgb('5a8232')
 LINEN, CORD = rgb('efe0c2'), rgb('e6ddca')
 
 
-def leaf(p, root, way, long, r, normal, k=1., bone='head', lift=.3, flat=.42, flick=.5, n=10, count=9):
-    """One broad pointed lock, like the petal of an artichoke. normal is the side that faces out."""
-    root, way, normal = vec(root), vec(way).normalized(), vec(normal).normalized()
-    # The point flicks away from the head a little.
-    path = [root,root+way*(long*.3)+normal*(r*lift),root+way*(long*.64)+normal*(r*lift*1.1),root+way*long+normal*(r*flick)]
-    sides = max(4,round(n*kit.DETAIL))
-    def tint(j, i, q):
-        out = sin(tau*i/sides)
-        return (MANE+(TIP-MANE)*max(0,out)*.5*ease(0,2,j))*k*(.62+.38*ease(-.9,.5,out))
-    p.tube(path,[r*.7,r,r*.66,0],tint,bone,n,count,flat=flat,axis=normal)
-
-
-def shape(p, points, middle, tint, bone, off, dome=.002):
-    """A painted outline that follows the curve of the face."""
-    n = len(points)
-    rings = [p.face(*middle,off+dome)]
-    for k in (.55,1.):
-        rings += [p.face(middle[0]+(x-middle[0])*k,middle[1]+(y-middle[1])*k,off+dome*(1-k*k)) for x,y in points]
-    p.add(rings,[(0,1+i,1+(i+1)%n) for i in range(n)]+[(1+i,1+n+i,1+n+(i+1)%n,1+(i+1)%n) for i in range(n)],tint,bone)
+def leaf(p, root, way, long, r, normal, k=1., bone='head', **kw):
+    kit.leaf(p,root,way,long,r,normal,MANE,TIP,k,bone,**kw)
 
 
 def head(p):
@@ -199,17 +182,6 @@ def head(p):
     leaf(p,p.face(0,.835,.012),(0,-1,.12),.1,.03,(0,.1,1),1.1,hang,lift=.6,flat=.5)
     for i in range(first,len(p.verts)):
         p.verts[i] = big(p.verts[i])
-
-
-def drape(p, left, right, top, low, off):
-    """A cloth surface round the waist: u runs from one edge to the other, v from the belt to the hem."""
-    def at(u, v, out=0.):
-        y = top+(low(u)-top)*v
-        w,d,z = p.row(y)
-        a = left(v)+(right(v)-left(v))*u
-        o = off(v)+out
-        return vec(((w+o)*sin(a),y,z+(d+o)*cos(a)))
-    return at
 
 
 def body(p):
@@ -368,17 +340,6 @@ def arms(p):
                 p.tube([at(.9,.02+.088*cos(b),.082*sin(b)),at(1.1,.022+.09*cos(b),.084*sin(b))],[.012,0],rgb('fff6df'),bone,6)
             p.tube([at(.9,.02+.082*cos(b),.078*sin(b)) for b in [-1.6+3.2*j/10 for j in range(11)]],[.012]*11,LIGHT,bone,7,metal=.6)
         fist(p,side,s)
-
-
-def fist(p, side, s):
-    """Fingers wrapped round a shaft that runs along X."""
-    c, bone = REST['hand.'+side], 'hand.'+side
-    p.oval(c+vec((0,.008,-.006)),(.062,.055,.052),p.skin,bone,14,8)
-    for i in range(4):
-        x = (i-1.5)*.0285
-        ring = [c+vec((x,.056*cos(b),.002+.058*sin(b))) for b in (-.3,.45,1.15,1.9,2.6)]
-        p.tube(ring,[.015,.0185,.0185,.017,.012],p.skin,bone,8,7)
-    p.tube([c+vec((-s*.03,.036,-.03)),c+vec((-s*.052,.052,.012)),c+vec((-s*.05,.034,.052))],[.02,.02,.014],p.skin,bone,8,6)
 
 
 def spear():

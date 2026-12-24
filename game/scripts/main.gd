@@ -179,11 +179,12 @@ func _rehearse() -> void:
 				if i % 5 == 4:
 					await _frames(1)
 			await _frames(1)
-		_open_film(stop[0], stop[0] != World.VILLAGE, Heroes.ZHANG_FEI if stop[0] == World.FIELD else Heroes.GUAN_YU)
-		for moment: float in [5.6, 7.4, 8.2]:
-			film.elapsed = moment
-			await _frames(2)
-		_close_film()
+		for who: int in [Heroes.ZHANG_FEI, Heroes.ZHAO_YUN] if stop[0] == World.FIELD else [Heroes.GUAN_YU]:
+			_open_film(stop[0], stop[0] != World.VILLAGE, who)
+			for moment: float in [5.6, 7.4, 8.2]:
+				film.elapsed = moment
+				await _frames(2)
+			_close_film()
 	visual.reset_pose()
 	camera.make_current()
 	battle.shake = 0

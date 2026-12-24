@@ -1,6 +1,6 @@
 """All music, written here for this game and played by recorded instruments (see sound_kit.py).
 
-.ai/venv/bin/python art/score.py [village field camp battle boss dragon film film_spear win lose alert]
+.ai/venv/bin/python art/score.py [village field camp battle boss dragon film film_spear film_lance win lose alert]
 The home key is G# minor / B major because that is how the recorded zither was tuned.
 """
 import sys
@@ -396,6 +396,28 @@ def film_spear() -> np.ndarray:
     return fade(x * np.interp(t, (8.9, 9.6), (1, 0.12))[:, None], 0.001, 0.9)
 
 
+def film_lance() -> np.ndarray:
+    """Zhao Yun's film: three strokes, a draw of steel, seven passes from side to side and the star that breaks into spears."""
+    p = Piece(60, 12)
+    light, heavy, blows = list(effects.swing1()), list(effects.swing2()), list(effects.hit2())
+    for x, at in ((light[0], 2.99 - 0.36), (light[1], 3.15 - 0.36), (heavy[0], 3.5 - 0.52), (heavy[2], 4.2 - 0.52)):
+        p.add(x, at, 2.3, 0, 0.3)
+    p.add(next(effects.forge())[int(0.2 * RATE):], 5.5, 0.35, 0.2, 0.4)
+    for n in range(8):
+        # Every pass is a little higher than the one before.
+        p.add(speed(light[n % 4], 1.05 + 0.05 * n), 6.6 + 0.19 * n - 0.33, 2.4, 0.7 * (-1) ** n, 0.35)
+    p.add(speed(blows[0], 1.25), 8.14, 1.6, 0, 0.5)
+    p.add(list(effects.thunder())[1], 8.16, 0.7, 0, 0.5)
+    p.hit("bell", 8.17, 1.1, 0.6, 1.5)
+    p.gliss("glissdown", 8.75, 0.35)
+    for n, side in enumerate((-0.5, 0.5, -0.2, 0.3)):
+        p.add(speed(light[n], 1.5), 8.2 + 0.07 * n - 0.24, 1.2, side, 0.5)
+    # In battle the film is cut at 9.7, so everything has died away by then.
+    x = p.mix(False, -21.5)
+    t = np.arange(len(x)) / RATE
+    return fade(x * np.interp(t, (8.9, 9.6), (1, 0.12))[:, None], 0.001, 0.9)
+
+
 def boss() -> np.ndarray:
     """Juhani Junkala's finished track (CC0). Bars 18 to 36 of 45: the two bars that match best, for a shorter loop."""
     url = "https://opengameart.org/sites/default/files/Juhani%20Junkala%20-%20Epic%20Boss%20Battle%20%5BSeamlessly%20Looping%5D.wav"
@@ -409,10 +431,10 @@ def boss() -> np.ndarray:
 
 LENGTHS = {"village": 64 * 60 / 76, "field": 50, "camp": 48, "battle": 112 * 60 / 138}
 if __name__ == "__main__":
-    for name in sys.argv[1:] or ["village", "field", "camp", "battle", "boss", "dragon", "film", "film_spear", "win", "lose", "alert"]:
+    for name in sys.argv[1:] or ["village", "field", "camp", "battle", "boss", "dragon", "film", "film_spear", "film_lance", "win", "lose", "alert"]:
         x = globals()[name]()
         if name in LENGTHS:
             assert abs(len(x) / RATE - LENGTHS[name]) < 0.001
         assert np.abs(x).max() <= 0.81, name
-        save(x, ("music_" if name not in ("film", "film_spear", "win", "lose", "alert") else "") + name + ".ogg", 4)
+        save(x, ("music_" if name not in ("film", "film_spear", "film_lance", "win", "lose", "alert") else "") + name + ".ogg", 4)
         print(f"{name}: {len(x) / RATE:.2f} s, {loudness(x):.1f} LUFS, peak {np.abs(x).max():.2f}")

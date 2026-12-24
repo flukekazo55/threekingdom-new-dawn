@@ -81,7 +81,7 @@ READY = (18,.514,-17,6,-.045,-4,.022)
 CALM = {'mouth':.04, 'eye':.03}
 # Where the right hand goes when it lets go of the shaft: frame, how far it has let go, a point in front of the chest.
 FREE = {}
-CUTS = ('Attack','ReturnSlash','Cleave','Skill','Roar')
+CUTS = ('Attack','ReturnSlash','Cleave','Skill','Roar','Charge')
 ACTIONS = {
     'Idle': [(0,*HOME),(90,*HOME)],
     'Stroll': [(0,*HOME),(32,*HOME)],

@@ -51,9 +51,9 @@ func _reopen() -> void:
 	root.add_child(game)
 	battle = game.battle
 	await _frames(3)
-	# The same fights with Zhang Fei: add -- zhang to the command.
-	if "zhang" in OS.get_cmdline_user_args():
-		game._cast(1)
+	# The same fights with another general: add -- zhang or -- zhao to the command.
+	for name: String in OS.get_cmdline_user_args():
+		game._cast(["guan", "zhang", "zhao"].find(name))
 
 func _write(text: String, end := "") -> void:
 	var file := FileAccess.open(Save.path + end, FileAccess.WRITE)

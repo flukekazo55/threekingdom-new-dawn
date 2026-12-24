@@ -1,6 +1,6 @@
 """Model and render the interface icons, then pack them in one sheet for Godot.
 blender -b art/guan_yu.blend --python-exit-code 1 -P art/icons.py
-With art/zhang_fei.blend it makes the pictures that differ for Zhang Fei.
+With art/zhang_fei.blend or art/zhao_yun.blend it makes the pictures that differ for that general.
 Add -- NAME NAME to try a few: they go to .ai/tmp/icons and leave the sheet alone.
 """
 from math import cos, pi, sin
@@ -22,13 +22,13 @@ ORDER = ['attack', 'skill', 'guard', 'dodge', 'dragon', 'potion',
          'dummy', 'gear', 'heart', 'mask', 'salute', 'victory',
          'ready', 'hit', 'defeat']
 
-ZHANG = 'ZhangFei' in bpy.data.objects
-if ZHANG:
+ZHANG, ZHAO = (name in bpy.data.objects for name in ('ZhangFei', 'ZhaoYun'))
+if ZHANG or ZHAO:
     # The order of SPEAR_ORDER in game/scripts/icons.gd.
-    ORDER = ['attack', 'skill', 'quake', 'blade', 'hero', 'salute', 'victory', 'ready', 'hit', 'defeat']
-    SHEET, COLUMNS = SHEET.with_name('icons_zhang_fei.png'), 5
+    ORDER = ['attack', 'skill', 'quake' if ZHANG else 'charge', 'blade', 'hero', 'salute', 'victory', 'ready', 'hit', 'defeat']
+    SHEET, COLUMNS = SHEET.with_name('icons_zhang_fei.png' if ZHANG else 'icons_zhao_yun.png'), 5
 # Depth of the face, its bulge and half its width.
-FACE = (.012, .228, .262) if ZHANG else (.028, .199, .205)
+FACE = (.012, .228, .262) if ZHANG else (.02, .259, .299) if ZHAO else (.028, .199, .205)
 
 scene = bpy.context.scene
 for obj in scene.objects:
@@ -252,12 +252,13 @@ def carve(source, keep, move):
 
 def guandao(at=(0, 0, 0), angle=pi / 4, size=1., reach=.62, flip=False):
     """The head of the general's own weapon. The shaft points along `angle` from the X axis."""
-    source = bpy.data.objects['SerpentSpear' if ZHANG else 'GreenDragon']
+    source = bpy.data.objects['SerpentSpear' if ZHANG else 'DragonSpear' if ZHAO else 'GreenDragon']
     points = np.array([v.co for v in source.data.vertices])
     middle = points.mean(0)
     _, _, axes = np.linalg.svd(points - middle)
     local = (points - middle) @ axes.T
-    if np.ptp(local[local[:, 0] < 0][:, 1]) > np.ptp(local[local[:, 0] > 0][:, 1]):
+    # Every general's blade lies towards +X.
+    if axes[0][0] < 0:
         axes[0] *= -1
         local[:, 0] *= -1
     top = local[:, 0].max()
@@ -291,9 +292,22 @@ def zhang(mood):
     carve(source, keep, lambda p: Vector((p.x, p.y, p.z - 1.05)) * 2.75)
 
 
+def zhao(mood):
+    """Zhao Yun's head. Every part of his face hangs on its own bone, so a mood only leaves those bones out."""
+    source = bpy.data.objects['ZhaoYun']
+    names = {g.index: g.name for g in source.vertex_groups}
+
+    def keep(v):
+        bone = names[max(v.groups, key=lambda g: g.weight).group]
+        return bone in ('head', 'scarf') or not mood and bone[:4] in ('eye.', 'pupi', 'brow', 'lip', 'mout')
+    carve(source, keep, lambda p: Vector((p.x, p.y, p.z - 1.0)) * 2.75)
+
+
 def general(mood):
     if ZHANG:
         return zhang(mood)
+    if ZHAO:
+        return zhao(mood)
     # Guan Yu's head with a shorter beard. A mood replaces his brows and eyelids.
     source = bpy.data.objects['GuanYu']
     mesh = source.data
@@ -354,7 +368,7 @@ def attack():
 
 
 def skill():
-    for r, thick, at, colour in [(1.02, .24, 0, RED if ZHANG else JADE), (.7, .18, -.14, FIRE if ZHANG else MINT)]:
+    for r, thick, at, colour in [(1.02, .24, 0, RED if ZHANG else paint('2f6fd6', 0, .3) if ZHAO else JADE), (.7, .18, -.14, FIRE if ZHANG else SKY if ZHAO else MINT)]:
         n = 40
         a = [-.75 + i * 2.5 / n for i in range(n + 1)]
         outer = [(r * cos(t), r * sin(t)) for t in a]
@@ -435,6 +449,16 @@ def quake():
         n = 16
         arc = [(r * sin(a), .3, .18 + r * cos(a)) for a in [(-.33 + .66 * i / n) * pi for i in range(n + 1)]]
         tube(arc, [thick * min(1, .25 + 3 * min(i, n - i) / n) for i in range(n + 1)], colour)
+
+
+def charge():
+    """Seven lines of light cross into a star, with the spearhead flying out of it."""
+    tips = [(cos(pi / 2 + i * 6 * pi / 7) * 1.05, sin(pi / 2 + i * 6 * pi / 7) * 1.05) for i in range(8)]
+    for i, (one, two) in enumerate(zip(tips, tips[1:])):
+        tube([(one[0], .25 + .03 * i, one[1]), (one[0] * .5 + two[0] * .5, .2, one[1] * .5 + two[1] * .5), (two[0], .25 + .03 * i, two[1])],
+             [.015, .06, .015], paint('5aa6ff', 0, .3, .9) if i % 2 else paint('d8ecff', 0, .3, .9))
+    guandao(at=(.12, -.35, .1), angle=pi * .25, size=2.3, reach=.8)
+    star((-.62, -.5, .55), .24, WHITE)
 
 
 GOURD = [(.02, -.92), (.36, -.9), (.6, -.72), (.69, -.42), (.6, -.12), (.38, .08), (.27, .19), (.33, .32), (.41, .48), (.38, .66), (.24, .8), (.14, .88), (.13, 1.0), (.02, 1.0)]
@@ -605,7 +629,7 @@ def salute():
         ball((-.12 + i * .095, -1.18, -.55 + .02 * (i % 2)), (.06, .07, .13), SKIN)
     ball((.24, -1.02, -.6), (.1, .2, .27), SKIN, turn=(0, .25, 0))
     for s in (-1, 1):
-        rod((s * .3, -.9, -.72), (s * .72, -.7, -.98), .19, SKIN if ZHANG else paint('2f8a55', 0, .4), .27)
+        rod((s * .3, -.9, -.72), (s * .72, -.7, -.98), .19, SKIN if ZHANG else paint('179a9c', 0, .4) if ZHAO else paint('2f8a55', 0, .4), .27)
         ring((s * .33, -.89, -.74), .17, .05, RED if ZHANG else GOLD, turn=(0, s * 1.0, 0))
 
 
