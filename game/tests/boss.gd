@@ -170,7 +170,7 @@ func _check_files() -> void:
 	_check(game.get_node("Sun").shadow_enabled and _purse() == [4, 50, 77, Main.HUNT], "A changed setting is saved with the progress")
 	_write('{"schema_version": 1, "level": 900, "exp": -5, "coins": "many", "story": 1e99, "settings": [1]}')
 	await _reopen()
-	_check(battle.level == 10 and battle.exp_points == 0 and battle.coins == 0 and game.story >= Main.TALK and game.story <= Main.DONE, "Odd values are brought into range: %s" % [_purse()])
+	_check(battle.level == 10 and battle.exp_points == 0 and battle.coins == 0 and game.story >= Main.TALK and game.story <= Main.LEGEND, "Odd values are brought into range: %s" % [_purse()])
 	# A torn file falls back to the backup and is kept.
 	_wipe()
 	_write('{"schema_version": 1, "level": 3, "exp": 1, "coins": 9, "story": 2}', ".bak")
@@ -278,7 +278,8 @@ func _check_story() -> void:
 	await _reopen()
 	_check(_purse() == purse, "The ending is saved")
 	await _talk(1)
-	_check(_purse() == purse, "And paid only once")
+	_press(&"pause_game")
+	_check(_purse() == purse and game.world.area == World.VILLAGE, "And paid only once")
 	await _walk_through(-1)
 	_check(battle.foes.size() == 4, "The bandits can be fought again")
 	await _walk_through(-1)
@@ -378,7 +379,7 @@ func _ring(level := 2) -> void:
 	game.story = Main.HUNT
 	battle.level = level
 	battle.exp_points = 0
-	battle.greeted = true
+	battle.greeted = ["Zhang"] as Array[String]
 	game._travel(World.CAMP)
 	game.visual.reset_pose()
 	battle.hp = battle.max_hp()
@@ -464,7 +465,7 @@ func _check_boss() -> void:
 func _heard() -> Array:
 	for i in 120:
 		battle.sound._process(0.05)
-	return battle.sound.LOOPS.filter(func(file: String) -> bool: return battle.sound.players[file].volume_linear > 0)
+	return battle.sound.loops.filter(func(file: String) -> bool: return battle.sound.players[file].volume_linear > 0)
 
 func _check_sound() -> void:
 	var sound := battle.sound
@@ -472,7 +473,7 @@ func _check_sound() -> void:
 	game._travel(World.VILLAGE)
 	_check(_heard() == ["music_village", "amb_village"], "The village has its own music: %s" % [_heard()])
 	game._travel(World.CAMP)
-	battle.greeted = true
+	battle.greeted = ["Zhang"] as Array[String]
 	_check(_heard() == ["music_camp", "amb_camp"], "So has the camp")
 	battle.alert()
 	_check(sound.hush > 1.0 and _heard() == ["music_boss", "amb_camp"], "The horns, then the music of the boss")
@@ -513,7 +514,7 @@ func _check_sound() -> void:
 # Opening with the dragon from the gate must not start the fight behind the dialogue.
 func _check_ambush() -> void:
 	game.story = Main.HUNT
-	battle.greeted = false
+	battle.greeted.clear()
 	game._travel(World.CAMP)
 	game.visual.reset_pose()
 	game.player.position = Vector3(0, 0, 7)
@@ -531,7 +532,7 @@ func _check_ambush() -> void:
 
 # With his back to the south fence the hero must stay in view.
 func _check_camera() -> void:
-	for area: int in [World.VILLAGE, World.FIELD, World.CAMP]:
+	for area: int in [World.VILLAGE, World.FIELD, World.CAMP, World.PASS, World.RIVER]:
 		game._travel(area)
 		game.reset_camera()
 		game.player.position = Vector3(4.5, 0, 8.6)

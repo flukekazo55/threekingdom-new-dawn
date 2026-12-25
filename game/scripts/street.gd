@@ -37,7 +37,6 @@ func _citizen(a: Vector3, b: Vector3, person: String, size: float) -> void:
 	actor.finish = b
 	actor.position = a
 	actor.phase = people.size() * 2.11
-	actor.breeze = actor.phase
 	actor.scale = Vector3.ONE * size
 	people.append(actor)
 	add_child(actor)

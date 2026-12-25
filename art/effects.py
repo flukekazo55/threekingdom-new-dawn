@@ -5,6 +5,7 @@ Sources and licences (all CC0) are listed in ASSETS.md. The packs are fetched on
 """
 import subprocess
 import sys
+from urllib.parse import urljoin
 
 import numpy as np
 
@@ -18,9 +19,11 @@ ARCHIVES = {
     "steps": "%5Bkdd%5DDifferentSteps_0.zip", "hits": "independent_nu_ljudbank-hits_and_punches.7z", "impact": "qubodupImpact.7z",
     "monster": "monster_sfx_pack.zip", "creature": "80-CC0-creature-SFX_0.zip", "yell": "yelling%20sounds.zip",
     "metalwood": "100-CC0-wood-metal-SFX.zip", "sfx": "100-CC0-SFX_0.zip", "water": "water-splash-slime-sfx.zip",
+    "horse": "archive_2.zip",
 }
 LOOSE = {"monster_roar.wav": "monster_roar.wav", "fire.wav": "fire-1.wav", "rain.ogg": "Dark_Rainy_Night%28ambience%29.ogg",
-         "forest.mp3": "Forest_Ambience.mp3", "birdswind.ogg": "Birds%20and%20Wind%20-%20Ambient_1.ogg"}
+         "forest.mp3": "Forest_Ambience.mp3", "birdswind.ogg": "Birds%20and%20Wind%20-%20Ambient_1.ogg",
+         "neigh1.mp3": "https://cdn.freesound.org/previews/826/826753_3339822-hq.mp3", "neigh2.mp3": "https://cdn.freesound.org/previews/521/521246_8923841-hq.mp3"}
 
 
 def pack(name: str, file: str) -> np.ndarray:
@@ -33,7 +36,7 @@ def pack(name: str, file: str) -> np.ndarray:
 
 
 def loose(name: str) -> np.ndarray:
-    return load(str(fetch(SITE + LOOSE[name], PACKS / name)))
+    return load(str(fetch(urljoin(SITE, LOOSE[name]), PACKS / name)))
 
 
 def even(x: np.ndarray) -> np.ndarray:
@@ -187,6 +190,21 @@ def roar():
         yield finish(stack((even(voice), 1), (even(speed(voice, 0.75)), 0.45), (fade(beast, 0.05, 0.8), 0.5), (drum(n), 0.5)), -9.5, 0.45, 2.2, 0.8)
 
 
+def neigh():
+    """A warhorse: the real call, a little lower, with its own chest under it."""
+    for name, start, end in (("neigh1.mp3", 0.1, 1.95), ("neigh2.mp3", 0.4, 1.55)):
+        call = even(fade(band(loose(name)[int(start * RATE):int(end * RATE)], 180), 0.01, 0.2))
+        yield finish(stack((speed(call, 0.92), 1), (speed(call, 0.6), 0.3)), -12, 0.35, 1.8, 0.6)
+
+
+def gallop():
+    # Only ground.mp3 of this pack is used: it is CC0, some of the others are not.
+    stride = even(pack("horse", "ground.mp3"))
+    for n in range(2):
+        beats = [(speed(stride, 0.9 + 0.05 * ((k + n) % 3)), 0.75 + 0.25 * (k == 1), 0.37 * k, 0.15 * (-1) ** k) for k in range(4)]
+        yield finish(stack(*beats, *((band(drum(k), 0, 160), 0.5, 0.37 * k) for k in range(4))), -13, 0.12, 0.7, 0.4)
+
+
 def dragon():
     beast = even(loose("monster_roar.wav")[:int(5 * RATE)])
     yield finish(stack((speed(beast, 0.82), 1), (speed(beast, 1.35), 0.4, 0.05, 0.3), (even(speed(pack("creature", "roar_03.ogg"), 0.5)), 0.4, 0.1, -0.3)), -9, 0.5, 2.6, 1.0)
@@ -254,6 +272,15 @@ def step_grass():
                            (speed(drum(n), 1.7)[:RATE // 6], 0.3), (struck(pack("rpg", "armor-light.wav"), 0.25), 0.12, 0.03)), -28, 0.03)
 
 
+def step_wood():
+    # Boots on a ship's deck: a hollow knock under the heel.
+    for n in range(6):
+        foot = pack("steps", f"wood0{n % 3 + 1}.ogg")
+        knock = band(struck(pack("metalwood", f"wood_hit_0{n + 1}.ogg"), 0.16), 0, 1400)
+        yield finish(stack((speed(struck(foot, 0.3), 0.96 + 0.03 * (n % 3)), 1), (knock, 0.3), (speed(drum(n), 1.5)[:RATE // 6], 0.4),
+                           (struck(pack("rpg", "armor-light.wav"), 0.25), 0.12, 0.03)), -28, 0.08)
+
+
 def looped(x: np.ndarray, seconds: float, lap: float = 3) -> np.ndarray:
     """The end crosses into what came before the start."""
     size, lap = int(seconds * RATE), int(lap * RATE)
@@ -296,8 +323,28 @@ def amb_camp():
     yield bed(looped(x, 20), -34)
 
 
-NAMES = [swing1, swing2, foe_swing, roll, hit1, hit2, block, hurt, foe_hurt, foe_die, boss_hurt, roar, arrow, thunder, fire, heal, coin, forge,
-         click, page, step_stone, step_grass, amb_village, amb_field, amb_camp]
+def amb_river():
+    """Water against the hull, planks at work, and the fires of the fleet across the river."""
+    size = 27 * RATE
+    x = wind(27, 80, 360) * 0.4
+    for n, gain in ((1, 0.55), (3, 0.4)):
+        wave = pack("water", f"loop_water_0{n}.ogg")
+        wave = even(band(np.tile(wave, (size // len(wave) + 1, 1))[:size], 90, 3200))
+        t = np.arange(size) / RATE
+        x += wave * gain * (0.6 + 0.4 * np.sin(2 * np.pi * t / (5.2 + n)))[:, None]
+    flame = loose("fire.wav")
+    for start in np.arange(0, 25, 1.7):
+        piece = even(fade(speed(flame, random.uniform(0.75, 0.95)), 0.8, 0.8))[:size - int(start * RATE)]
+        x[int(start * RATE):int(start * RATE) + len(piece)] += band(piece, 0, 2600) * 0.22
+    for start in np.sort(random.uniform(0.4, 25.5, 9)):
+        creak = even(band(speed(pack("metalwood", f"wood_misc_0{random.integers(1, 6)}.ogg"), random.uniform(0.45, 0.65)), 60, 1800))
+        creak = fade(creak[:int(0.9 * RATE)], 0.05, 0.3)[:size - int(start * RATE)]
+        x[int(start * RATE):int(start * RATE) + len(creak)] += pan(creak, random.uniform(-0.8, 0.8)) * 0.16
+    yield bed(looped(x, 20), -34)
+
+
+NAMES = [swing1, swing2, foe_swing, roll, hit1, hit2, block, hurt, foe_hurt, foe_die, boss_hurt, roar, neigh, gallop, arrow, thunder, fire, heal, coin, forge,
+         click, page, step_stone, step_grass, step_wood, amb_village, amb_field, amb_camp, amb_river]
 if __name__ == "__main__":
     for make in NAMES:
         if len(sys.argv) > 1 and make.__name__ not in sys.argv[1:]:
@@ -305,6 +352,6 @@ if __name__ == "__main__":
         for n, x in enumerate(make(), 1):
             assert np.isfinite(x).all() and np.abs(x).max() <= 0.9, make.__name__
             name = make.__name__ if make.__name__.startswith("amb_") else f"{make.__name__}_{n}"
-            save(x, name + ".ogg", 1 if name.startswith("amb_") else 5)
+            save(x, ("../chibi/" if name == "amb_river" else "") + name + ".ogg", 1 if name.startswith("amb_") else 5)
             e = level(x, 0.02)
             print(f"{name:14} {len(x) / RATE:5.2f} s  peak {np.abs(x).max():.2f} at {np.abs(x).max(1).argmax() / RATE:.2f}  loudest {20 * np.log10(level(x, 0.05).max()):.0f} dB  starts {np.argmax(e > e.max() * 0.2) / RATE:.3f}")

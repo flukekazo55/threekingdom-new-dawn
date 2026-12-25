@@ -8,7 +8,7 @@ WEB = BUILD / "web"
 ARCHIVE = BUILD / "ThreeKingdoms-Cloudflare-Pages.zip"
 LIMIT = 25 * 1024 * 1024
 STATIC = (
-    "index.html", "index.pck", "index.png", "index.icon.png",
+    "index.html", "index.pck", "hulao.pck", "chibi.pck", "index.png", "index.icon.png",
     "index.apple-touch-icon.png", "index.audio.worklet.js",
     "index.audio.position.worklet.js",
 )

@@ -12,6 +12,7 @@ import webbrowser
 ROOT = Path(__file__).resolve().parent
 GAME = ROOT / "game"
 WEB = ROOT / "build" / "web"
+CHAPTERS = ("hulao", "chibi")
 
 
 def build():
@@ -28,6 +29,9 @@ def build():
     command = [godot, "--headless", "--path", str(GAME)]
     subprocess.run([*command, "--import"], check=True)
     subprocess.run([*command, "--export-release", "Web", str(WEB / "index.html")], check=True)
+    # These chapters are downloaded by the game itself, when somebody travels there.
+    for chapter in CHAPTERS:
+        subprocess.run([*command, "--script", str(ROOT / "tools/pack.gd"), "--", chapter, str(WEB / f"{chapter}.pck")], check=True)
 
 
 def main():
@@ -35,7 +39,7 @@ def main():
     parser.add_argument("--build", action="store_true", help="export and exit")
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
-    if args.build or not all((WEB / f"index.{ext}").is_file() for ext in ["html", "js", "wasm", "pck"]):
+    if args.build or not all((WEB / name).is_file() for name in ["index.html", "index.js", "index.wasm", "index.pck", *(f"{chapter}.pck" for chapter in CHAPTERS)]):
         build()
     if args.build:
         return

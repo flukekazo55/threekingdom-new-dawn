@@ -1014,6 +1014,150 @@ def cottage():
     return m
 
 
+# --- Hulao Pass -----------------------------------------------------------------------
+
+RAMPART, COPING, INK = rgb('8f8577'), rgb('b3a68f'), rgb('2a2230')
+PASS_TOP, PASS_FRONT = 4.8, 1.3
+
+
+def merlons(m, x0, x1, y, z, step=.95):
+    n = max(1,round((x1-x0)/step))
+    for i in range(n):
+        x = x0+(x1-x0)*(i+.5)/n
+        m.block((x,y+.33,z),(.62,.66,.3),RAMPART*1.05,BRICK,.03)
+        m.block((x,y+.7,z),(.7,.1,.38),COPING,STONE,.03)
+
+
+def pass_wall():
+    """One 4 m bay of the fortress wall, its face leaning back a little."""
+    m = Model('PassWall')
+    m.block((0,PASS_TOP/2,0),(4.02,PASS_TOP,2.6),RAMPART,BRICK,.01,cut=.6,taper=.94)
+    m.block((0,.3,.05),(4.03,.6,2.8),ROCK*.6,STONE,.06,cut=.7)
+    # A pilaster every bay and a band under the parapet break up the bricks.
+    m.block((-2,PASS_TOP/2,.1),(.7,PASS_TOP,2.75),RAMPART*.9,BRICK,.03,cut=.7,taper=.95)
+    m.block((0,PASS_TOP-.1,.02),(4.04,.22,2.72),COPING,STONE,.04,cut=.8)
+    merlons(m,-2,2,PASS_TOP,PASS_FRONT-.15)
+    for x in (-.9,.9):
+        m.block((x,PASS_TOP-.75,PASS_FRONT-.02),(.16,.5,.12),INK,PLASTER,0)
+        m.block((x,PASS_TOP-1.05,PASS_FRONT+.02),(.34,.1,.2),COPING,STONE,.02)
+    return m
+
+
+def pass_gate():
+    """The gate of the pass: a deep arch with studded doors under a two-storied tower. Origin on the ground, face towards +Z."""
+    m = Model('PassGate')
+    half, r, spring, z = 5.4, 1.75, 2.1, PASS_FRONT+.35
+    for s in (-1,1):
+        w = half-r
+        m.block((s*(r+w/2),PASS_TOP/2,0),(w,PASS_TOP,2*z),RAMPART,BRICK,.02,cut=.6)
+        m.block((s*(r+w/2+.2),.35,0),(w-.4,.7,2*z+.24),ROCK*.6,STONE,.06,cut=.7)
+        m.block((s*half,PASS_TOP/2,0),(.8,PASS_TOP,2*z+.3),RAMPART*.88,BRICK,.03,cut=.7,taper=.95)
+    # Brick above the arch, the vault behind it, and a ring of dressed stone.
+    arc = [(r*cos(a),spring+r*sin(a)) for a in np.linspace(0,pi,17)]
+    m.grid([[(x,y,z) for x,y in arc],[(x*1.0,(y+PASS_TOP)/2,z) for x,y in arc],[(x,PASS_TOP,z) for x,_ in arc]],RAMPART,BRICK,out=(0,0,1))
+    m.grid([[(x,y,q) for x,y in arc] for q in (z,z-.5,z-1)],RAMPART*.6,BRICK,out=(0,-1,0))
+    for i in range(13):
+        a = pi*(i+.5)/13
+        m.block(((r+.19)*cos(a),spring+(r+.19)*sin(a),z+.02),(.4,.44,.2),COPING*(1-.1*(i%2)),STONE,.03,rot=(0,0,np.degrees(a)))
+    for s in (-1,1):
+        for k in range(5):
+            m.block((s*(r+.19),.21+.42*k,z+.02),(.4,.4,.2),COPING*(1-.1*(k%2)),STONE,.03)
+    # Two red leaves with rows of gold studs and tiger rings.
+    door = z-1
+    for s in (-1,1):
+        m.block((s*.9,2.0,door),(1.76,4.0,.2),RED*.85,WOOD,.02,cut=.8)
+        for y in (.35,1.95,3.3):
+            m.block((s*.9,y,door+.12),(1.72,.2,.06),INK*1.4,GOLD,.01)
+        for i in range(4):
+            for y in (.75,1.15,1.55,2.35,2.75,3.05):
+                m.ball((s*(.32+.4*i),y,door+.12),(.075,.075,.06),GILT,GOLD,8,5)
+        m.ball((s*.42,1.95,door+.18),(.17,.19,.1),GILT,GOLD,10,7)
+        for e in (-1,1):
+            m.ball((s*.42+e*.13,2.12,door+.17),(.06,.06,.05),GILT,GOLD,7,5)
+            m.ball((s*.42+e*.06,2.0,door+.27),(.025,.03,.02),INK,PLASTER,6,4)
+        m.tube([(s*.42+.16*sin(a),1.76+.16*cos(a),door+.24) for a in np.linspace(0,tau,15)],.026,COPING,GOLD,6,caps=False)
+    m.block((0,PASS_TOP-.1,0),(2*half+.1,.24,2*z+.2),COPING,STONE,.04,cut=.8)
+    for side in (1,-1):
+        merlons(m,-half,half,PASS_TOP,side*(z-.15))
+    # Name board: a red sun between two clouds.
+    m.block((0,4.38,z+.16),(2.5,.62,.12),GILT,GOLD,.03)
+    m.block((0,4.38,z+.2),(2.32,.46,.1),INK,WOOD,.02)
+    m.lathe([(.12,0),(.2,.02),(.2,.05),(.12,.07)],GILT,GOLD,(0,4.38,z+.24),18,(0,90,0))
+    for s in (-1,1):
+        m.tube(curve([(s*.35,4.3,z+.27),(s*.6,4.48,z+.27),(s*.82,4.34,z+.27),(s*1.0,4.44,z+.27)],10),[.012,.03,.035,.035,.03,.03,.03,.028,.02,.006],GILT,GOLD,6)
+    m.ball((0,4.38,z+.26),(.09,.09,.04),RED,PLASTER,10,6)
+    # The tower.
+    def story(y, w, d, h, bays):
+        c = [(-w,d),(w,d),(w,-d),(-w,-d)]
+        for a,b in zip(c,c[1:]+c[:1]):
+            wall(m,a,b,y,y+h,rgb('7c3226'),WOOD,6,4)
+        for s in (-1,1):
+            for i in range(bays+1):
+                column(m,-w+2*w*i/bays,s*(d+.12),y,y+h,.095,stone=.1)
+            for i in range(bays):
+                lattice(m,-w+2*w*(i+.5)/bays,y+h*.52,s*(d+.03),2*w/bays*.62,h*.56,4,4,0 if s > 0 else 180,glow=.75)
+            m.block((0,y+h-.04,s*(d+.12)),(2*w+.3,.2,.2),TEAL*.8,cut=1.)
+            for i in range(2*bays+1):
+                bracket(m,-w+w*i/bays,y+h+.04,s*(d+.12),0 if s > 0 else 180,.72)
+        for s in (-1,1):
+            m.block((s*(w+.05),y+h-.04,0),(.2,.2,2*d+.3),TEAL*.8,cut=1.)
+    slate, trim = rgb('3f4a57'), rgb('7a2a20')
+    m.block((0,PASS_TOP+.1,0),(7.6,.24,2.9),ROCK*.8,STONE,.04,cut=.8)
+    story(PASS_TOP+.2,3.4,1.0,1.75,5)
+    m.roof((0,PASS_TOP+2.2,0),9.4,4.4,.75,2.6,.85,1.,.42,slate,trim)
+    story(PASS_TOP+2.75,2.5,.72,1.25,3)
+    m.roof((0,PASS_TOP+4.25,0),7.2,3.6,1.35,2.3,0,.55,.42,slate,trim)
+    return m
+
+
+def cliff():
+    """A bare rock face, 7 m wide, that walls in the pass. Its foot stays in front of the origin by about a metre."""
+    m = Model('Cliff',bake=False)
+    n,q = 15,10
+    chip = rng.uniform(-1,1,(q,n))
+    rows,tint = np.zeros((q,n,3)),np.zeros((q,n,3))
+    for j in range(q):
+        v = j/(q-1)
+        for i in range(n):
+            u = i/(n-1)*2-1
+            rib = abs(sin(u*5.3+.7))
+            ledge = .32*(j%3 == 0)
+            deep = 1.1*rib+.35*chip[j,i]+ledge-2.3*v**1.4-2.2*abs(u)**5
+            high = 8.6*(1-.22*rib-.3*u*u)
+            rows[j,i] = (u*4.3,high*v-.5*(j == 0),deep)
+            moss = float(np.clip((.75 if j%3 == 0 and j else 0)*(chip[j,i] > -.3)+.9*ease(.86,1.,v),0,1))
+            tint[j,i] = rgb('b0a592')*(.66+.42*rib+.13*chip[j,i])*(1-moss)+rgb('66793f')*moss
+    # Every facet is flat, so the rock reads as chiselled.
+    for j in range(q-1):
+        for i in range(n-1):
+            for f in (((j,i),(j,i+1),(j+1,i+1)),((j,i),(j+1,i+1),(j+1,i))):
+                a,b,c = (rows[k] for k in f)
+                m.add([a,b,c],[unit(np.cross(b-a,c-a))]*3,[(a[0],a[1]),(b[0],b[1]),(c[0],c[1])],[(0,1,2)],np.mean([tint[k] for k in f],0),STONE,jitter=.05)
+    top = rows[-1]
+    m.grid([top,top*v3(1,1.02,1)+v3(0,.1,-2.6)],rgb('66793f'),LEAF,out=(0,1,0))
+    for x,y,zz,s in ((-2.6,.3,1.6,.9),(1.9,.25,1.7,.75),(3.2,.2,1.1,.6),(-.4,.15,1.8,.45)):
+        m.ball((x,y,zz),(s,s*.72,s*.8),rgb('b0a592')*.85,STONE,8,5)
+    return m
+
+
+def torch():
+    """Iron cresset on a tall pole. The game draws the flame at 1.9 m."""
+    m = Model('Torch')
+    for k in range(3):
+        a = tau*k/3+.5
+        m.tube([(.34*sin(a),0,.34*cos(a)),(.03*sin(a),.62,.03*cos(a))],.032,DARK,WOOD,6)
+    m.tube([(0,.1,0),(0,1.7,0)],[.042,.036],DARK,WOOD,8)
+    for y in (.62,1.2):
+        m.lathe([(.045,y-.03),(.06,y-.02),(.06,y+.02),(.045,y+.03)],IRON,GOLD,n=8)
+    m.lathe([(0,1.62),(.07,1.63),(.17,1.76),(.2,1.92),(.215,1.93),(.215,1.96),(.18,1.96),(.14,1.8),(0,1.78)],IRON,GOLD,n=12)
+    m.ball((0,1.9,0),(.14,.08,.14),rgb('ff6a20'),PLASTER,8,5,glow=1.,ao=1.)
+    return m
+
+
+# These go to game/assets/hulao, which the game downloads only when somebody travels there.
+PASS = {'PassWall','PassGate','Cliff','Torch','BannerDong'}
+
+
 def build():
     return [house('House'),house('TeaHouse',True),pagoda('Watchtower',3),pagoda('Pagoda',5),gate(),rampart(),
             stall('StallBuns',RED,0),stall('StallFruit',JADE,1),stall('StallRemedies',rgb('d9702c'),2),
@@ -1021,7 +1165,8 @@ def build():
             *fence(),tree(),peach(),willow(),far_tree(),shrub(),tuft(),flower(),reed(),*slabs(),*rocks(),cart(),*props(),
             # New pieces go last: the shared random stream keeps the ones above unchanged.
             palisade(),camp_gate(),barricade(),tent(),altar(),brazier(),drum(),banner('BannerYellow',SAFFRON,PLUM,PLUM),
-            pine(),bamboo(),bush(),grove(),crag(),cottage()]
+            pine(),bamboo(),bush(),grove(),crag(),cottage(),
+            pass_wall(),pass_gate(),cliff(),torch(),banner('BannerDong',INK,rgb('b3261d'),rgb('d8382a'))]
 
 
 if __name__ == '__main__':
@@ -1031,10 +1176,13 @@ if __name__ == '__main__':
     look = material(surfaces())
     for model in build():
         model.finish(look,scene.collection)
-    result = bpy.ops.export_scene.gltf(
-        filepath=str(OUT/'scenery.glb'),export_format='GLB',export_yup=True,export_animations=False,export_skins=False,
-        export_vertex_color='ACTIVE',export_materials='PLACEHOLDER',export_normals=True,export_texcoords=True)
-    assert result == {'FINISHED'}
+    for path,wanted in ((OUT/'scenery.glb',False),(OUT.parent/'hulao/pass.glb',True)):
+        for obj in scene.collection.objects:
+            obj.select_set((obj.name in PASS) == wanted)
+        result = bpy.ops.export_scene.gltf(
+            filepath=str(path),use_selection=True,export_format='GLB',export_yup=True,export_animations=False,export_skins=False,
+            export_vertex_color='ACTIVE',export_materials='PLACEHOLDER',export_normals=True,export_texcoords=True)
+        assert result == {'FINISHED'}
     # Lay the pieces out on a grid so the source file is readable.
     for i,obj in enumerate(scene.collection.objects):
         obj.location = (i%7*7,i//7*8,0)

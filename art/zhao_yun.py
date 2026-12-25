@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE))
 import motions
 import townsfolk_kit as kit
-from townsfolk_kit import HAIR, PLAIN, WEAVE, Person, curve, drape, ease, fist, patterns, rgb, shape
+from townsfolk_kit import HAIR, PLAIN, WEAVE, Person, curve, drape, ease, fist, lock, patterns, rgb, shape
 
 # His head is as large as Guan Yu's: everything above the neck is grown by GROW.
 GROW, CHIN = 1., vec((0,.79,0))
@@ -84,25 +84,7 @@ def hair(p):
     """Swept chestnut locks in flat, matt colour like the beard and mane of the other two."""
     crest = lambda q: {'head':1-.45*ease(1.24,1.4,q.y),'scarf':.45*ease(1.24,1.4,q.y)}
 
-    def strand(points, normal, tone=1., flat=.55, steps=10, bone='head'):
-        # Transport the width across the sweep. A sharper ridge on the lit face breaks up the oval.
-        rows = curve(points, steps)
-        path = [vec(row[:3]) for row in rows]
-        axis, rings = vec(normal), []
-        section = [(-1,0),(-.68,.67),(-.25,1),(.22,.92),(.68,.68),(1,0),(.55,-.7),(-.55,-.7)]
-        light = [.72,.92,1.08,1.,.95,.72,.7,.7]
-        tints = []
-        for j,(center,row) in enumerate(zip(path,rows)):
-            t = j/(steps-1)
-            tangent = (path[min(j+1,steps-1)]-path[max(0,j-1)]).normalized()
-            side = tangent.cross(axis).normalized()
-            axis = side.cross(tangent).normalized()
-            r = max(0.,float(row[3]))
-            rings.append([center + r*(side*x+axis*(flat*y)) for x,y in section])
-            shade = ease(.03,.67,t)
-            base = MANE*(1-shade)+LOCK*shade
-            tints.append([tone*base*k for k in light])
-        p.grid(rings,lambda j,i,q:tints[j][i],bone,caps=(True,False))
+    strand = lambda points,normal,*args:lock(p,points,normal,MANE,LOCK,*args)
 
     # Fill the crown behind the part. It slopes towards the nape under the longer locks.
     rings = []

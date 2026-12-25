@@ -247,7 +247,7 @@ func _run() -> void:
 	_check(player.position.z < 9.72, "World boundary")
 	game.open_menu("ตั้งค่า")
 	hud.credits_button.pressed.emit()
-	_check(hud.credits.visible and hud.credits.text.contains("SIL OPEN FONT LICENSE"), "Bundled credits")
+	_check(hud.credits.visible and ["SIL OPEN FONT LICENSE", "Juhani Junkala", "FreeType", "Mozilla Public License"].all(func(part: String) -> bool: return hud.credits.text.contains(part)), "Bundled credits")
 	game.open_menu("")
 	print("P1: %d checks, %d failures" % [count, failures])
 	game.queue_free()

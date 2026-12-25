@@ -14,24 +14,66 @@ const FURY := 1.22
 # Hits needed to break the stance. A heavy cut counts double.
 const POISE := 9.0
 const DAZE := 1.5
+# Enough of him stays to read his next move.
+const VEIL := 0.62
+
+# What the entrance and the health bar say, what he does meanwhile, and the path of the camera: from, to, height looked at.
+var title := "เตียวก๊ก"
+var ranks := ["ขุนพลฟ้า", "คลั่ง"]
+var threat := "ฟ้าครามสิ้นแล้ว  ฟ้าเหลืองจักรุ่งเรือง!"
+var cry := "เตียวก๊ก ขุนพลฟ้า!"
+var taunt := "Storm"
+var view := [Vector3(-1.1, 0.9, 3.4), Vector3(-0.3, 1.25, 1.65), 1.12]
 
 var move := ""
 var turns := 0
 var seals := 0
 var poise := 0.0
 var enraged := false
+var veil := 0.0
 
 func _init() -> void:
 	kind = "Zhang"
 	bulk = 1.35
 	notice = 6.4
 
+# How much of him to leave out: some while he covers the hero's chest, all of him while the camera is inside him.
+func cover(eye: Vector3, chest: Vector3) -> float:
+	# A little wider once he is see-through, so he does not flicker at the edge.
+	var girth := (0.5 if veil > 0.0 else 0.4) * bulk
+	var aim := chest.move_toward(eye, 0.45)
+	var ends := trunk()
+	var most := 0.0
+	for spot: Vector2 in [ends[0], (ends[0] + ends[1]) / 2, ends[1]]:
+		var foot := Vector3(spot.x, position.y, spot.y)
+		var head := foot + Vector3.UP * crown()
+		if Geometry3D.get_closest_point_to_segment(eye, foot, head).distance_to(eye) < girth * 2.2:
+			return 1.0
+		var near := Geometry3D.get_closest_points_between_segments(eye, aim, foot, head)
+		if near[0].distance_to(near[1]) < girth:
+			most = VEIL
+	return most
+
+func fade(goal: float, delta: float) -> void:
+	veil = move_toward(veil, goal, delta * 3.5)
+	figure.fabric.set_shader_parameter("veil", veil)
+
+# Thunder answers him.
+func greet(battle: Battle) -> void:
+	battle.sound.play("roar")
+	for i in 4:
+		battle.seal(position + Vector3(2.1 * (1 if i % 2 else -1), 0, 1.0 - 2.0 * (i / 2)), 0.9 + 0.35 * i, [])
+
 func _begin(next: String) -> void:
 	_enter(STRIKE)
 	move = next
 	seals = 0
 	figure.clip = ""
-	figure.act(next, 0.12)
+	figure.act(_clip(next), 0.12)
+
+# The clip that shows a move, where it goes by another name.
+func _clip(next: String) -> String:
+	return next
 
 func hurt(amount: int, _push: Vector3, stagger: bool, pause: float) -> void:
 	hp = maxi(0, hp - amount)

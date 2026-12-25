@@ -8,6 +8,7 @@ signal setting_changed(key: String, value: Variant)
 signal restart_requested
 signal purchase_requested(kind: String)
 signal hero_requested(who: int)
+signal road_requested(area: int)
 
 const MapView = preload("res://scripts/map.gd")
 const ActionButton = preload("res://scripts/action_button.gd")
@@ -73,6 +74,7 @@ var shop := HBoxContainer.new()
 var who := Heroes.GUAN_YU
 var cast := HBoxContainer.new()
 var swap := Button.new()
+var routes := HBoxContainer.new()
 var goods: Dictionary[String, ShopCard] = {}
 var strength := 0
 var shop_wait := 0.0
@@ -109,6 +111,7 @@ var levels: Dictionary[String, int] = {}
 var readouts: Dictionary[String, Label] = {}
 var save_note := ""
 var boss_bar := Vector3(-1, 0, 0)
+var boss_name := ""
 var hp := Vector2(145, 145)
 var energy := Vector2(30, Battle.MAX_ENERGY)
 var progress := Vector2(0, 30)
@@ -331,6 +334,13 @@ func _ready() -> void:
 		card.bold = bold
 		card.pressed.connect(hero_requested.emit.bind(i))
 		cast.add_child(card)
+	menu.add_child(routes)
+	routes.alignment = BoxContainer.ALIGNMENT_CENTER
+	routes.add_theme_constant_override("separation", 14)
+	for area: int in [World.PASS, World.RIVER]:
+		var road := Button.new()
+		_button(road, routes, World.NAMES[area], road_requested.emit.bind(area))
+		road.custom_minimum_size = Vector2(210, 74)
 	menu.add_child(shop)
 	shop.alignment = BoxContainer.ALIGNMENT_CENTER
 	for kind: String in GOODS:
@@ -635,6 +645,7 @@ func show_battle(battle: Battle, camera: Camera3D) -> void:
 	var shown := foes.size()
 	var health := Vector3(-1, 0, 0)
 	if battle.boss and battle.engaged and is_instance_valid(battle.boss):
+		boss_name = battle.boss.title + "  ·  " + battle.boss.ranks[int(battle.boss.enraged)]
 		health = Vector3(float(battle.boss.hp) / battle.boss.stats.hp, battle.boss.poise / battle.boss.POISE, float(battle.boss.enraged))
 	if health != boss_bar:
 		boss_bar = health
@@ -647,7 +658,7 @@ func show_battle(battle: Battle, camera: Camera3D) -> void:
 		spots.append(Vector2(foe.position.x, foe.position.z))
 		if not battle.engaged:
 			continue
-		var head := foe.position + Vector3.UP * 1.36 * foe.bulk
+		var head := foe.position + Vector3.UP * foe.crown()
 		var at := camera.unproject_position(head)
 		var hidden := camera.is_position_behind(head)
 		# Behind the camera the projection is mirrored.
@@ -691,7 +702,7 @@ func _draw_boss(font: Font) -> void:
 	var right := small_map.position.x - 14
 	var wide := minf(right - left, 520)
 	var bar := Rect2((left + right - wide) / 2, 36, wide, 15)
-	var title := "เตียวก๊ก  ·  " + ("คลั่ง" if boss_bar.z > 0 else "ขุนพลฟ้า")
+	var title := boss_name
 	foe_layer.draw_string_outline(font, bar.position + Vector2(0, -8), title, HORIZONTAL_ALIGNMENT_CENTER, wide, 17, 6, Color("3a0f08"))
 	foe_layer.draw_string(font, bar.position + Vector2(0, -8), title, HORIZONTAL_ALIGNMENT_CENTER, wide, 17, Color("ff9a5a") if boss_bar.z > 0 else GOLD)
 	foe_layer.draw_rect(bar.grow(3), Color("1f2418"))
@@ -888,6 +899,7 @@ func show_menu(page: String) -> void:
 	facts.visible = page == "สถานะ"
 	swap.visible = facts.visible
 	cast.visible = page == "เลือกขุนพล"
+	routes.visible = page == "ออกเดินทาง"
 	back.visible = not snug or page == "หยุดเกม"
 	moves.visible = page == "ฝึกท่า"
 	shop.visible = page == "ร้านค้า"
@@ -908,13 +920,15 @@ func show_menu(page: String) -> void:
 		"ฝึกท่า":
 			details.text = "แตะชื่อท่าเพื่อลองเล่น" if touch else "คลิกซ้าย %s   คลิกขวา %s   R ไม้ตาย   C คอมโบ\nQ ตั้งรับ   Space หลบ   E ยา   B อารมณ์" % [Heroes.CAST[who].pads[&"Attack"], Heroes.CAST[who].moves[&"Skill"]]
 		"เครดิต":
-			credits.text = "Three Kingdoms Endless War\n\nGodot Engine\n" + Engine.get_license_text()
-			credits.text += "\nNoto Sans Thai\n" + FileAccess.get_file_as_string("res://assets/fonts/OFL.txt")
+			if not credits.text:
+				credits.text = _credits()
 			credits.scroll_to_line(0)
 		"ร้านค้า":
 			pass
 		"เลือกขุนพล":
 			details.text = "เลเวล เงิน และของที่ซื้อใช้ร่วมกันทุกคน"
+		"ออกเดินทาง":
+			details.text = "เลือกสนามที่อยากกลับไปประลอง"
 		"แผนที่":
 			details.text = area_name + "\nลูกศร  ตัวเรา   ·   ซุ้มขาว  ประตู   ·   ดาว  เป้าหมาย" + ("\nแถบส้ม  ร้านค้า" if small_map.area == World.VILLAGE else "")
 		"สถานะ":
@@ -938,6 +952,17 @@ func show_menu(page: String) -> void:
 			details.text = "พักเกมชั่วคราว"
 	menu.get_parent().reset_size()
 	queue_redraw()
+
+# The people behind the sounds, then the notices that the font, Godot and everything built into it ask for.
+func _credits() -> String:
+	var lines := PackedStringArray([FileAccess.get_file_as_string("res://assets/credits.txt"), "Noto Sans Thai", FileAccess.get_file_as_string("res://assets/fonts/OFL.txt"), "Godot Engine", Engine.get_license_text()])
+	for part: Dictionary in Engine.get_copyright_info():
+		for piece: Dictionary in part.parts:
+			lines.append("%s  ·  %s\n© %s\n" % [part.name, piece.license, "\n© ".join(piece.copyright)])
+	var licenses := Engine.get_license_info()
+	for title: String in licenses:
+		lines.append("%s\n%s\n" % [title, licenses[title]])
+	return "\n".join(lines)
 
 func enable_touch() -> void:
 	if not touch:

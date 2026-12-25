@@ -6,11 +6,13 @@ const FOLDER := "res://assets/audio/"
 # How many recordings each effect has.
 const TAKES := {
 	"swing1": 4, "swing2": 3, "foe_swing": 3, "roll": 2, "hit1": 5, "hit2": 4, "block": 5, "hurt": 4, "foe_hurt": 5, "foe_die": 3,
-	"boss_hurt": 3, "roar": 2, "arrow": 3, "thunder": 3, "fire": 2, "heal": 1, "coin": 2, "forge": 1, "click": 1, "page": 2,
-	"step_stone": 6, "step_grass": 6,
+	"boss_hurt": 3, "roar": 2, "neigh": 2, "gallop": 2, "arrow": 3, "thunder": 3, "fire": 2, "heal": 1, "coin": 2, "forge": 1, "click": 1, "page": 2,
+	"step_stone": 6, "step_grass": 6, "step_wood": 6,
 }
 const STINGS := ["win", "lose", "alert"]
 const LOOPS := ["music_village", "music_field", "music_camp", "music_battle", "music_boss", "amb_village", "amb_field", "amb_camp"]
+# These arrive with the pack of their chapter.
+const FAR := {"hulao": ["music_hulao", "music_lubu"], "chibi": ["music_chibi", "music_liao", "amb_river"]}
 # Room is left for a heavy cut, a shout and the music at once: nothing here catches a mix that is too loud.
 const EFFECTS := 0.7
 const MUSIC := 0.6
@@ -19,6 +21,7 @@ const FADE_IN := 0.9
 const FADE_OUT := 1.3
 
 var players: Dictionary[String, AudioStreamPlayer] = {}
+var loops := LOOPS.duplicate()
 var last: Dictionary[String, int] = {}
 var struck: Dictionary[String, int] = {}
 # The loading cover visits every area, and nothing should start for that.
@@ -48,9 +51,7 @@ func _ready() -> void:
 	for sting: String in STINGS:
 		_add(sting, 1)
 	for loop: String in LOOPS:
-		var player := _add(loop, 1)
-		player.stream.loop = true
-		player.volume_linear = 0
+		_loop(loop)
 	if OS.has_feature("web"):
 		# The browser stops the game in a hidden tab or a locked phone, but not its music.
 		watcher = JavaScriptBridge.create_callback(func(_event: Array) -> void:
@@ -58,9 +59,21 @@ func _ready() -> void:
 			_mute())
 		JavaScriptBridge.get_interface("document").addEventListener("visibilitychange", watcher)
 
-func _add(file: String, voices: int) -> AudioStreamPlayer:
+func _loop(file: String, folder := FOLDER) -> void:
+	var player := _add(file, 1, folder)
+	player.stream.loop = true
+	player.volume_linear = 0
+
+func learn(chapter: String) -> void:
+	for file: String in FAR[chapter]:
+		if file in loops:
+			continue
+		_loop(file, "res://assets/%s/" % chapter)
+		loops.append(file)
+
+func _add(file: String, voices: int, folder := FOLDER) -> AudioStreamPlayer:
 	var player := AudioStreamPlayer.new()
-	player.stream = load(FOLDER + file + ".ogg")
+	player.stream = load(folder + file + ".ogg")
 	player.max_polyphony = voices
 	player.volume_linear = EFFECTS
 	add_child(player)
@@ -74,6 +87,9 @@ func _mute() -> void:
 func wake() -> void:
 	if OS.has_feature("web"):
 		for player: AudioStreamPlayer in players.values():
+			if player.has_meta("ready"):
+				continue
+			player.set_meta("ready", true)
 			AudioServer.register_stream_as_sample(player.stream)
 			if player.stream.get_length() > 10:
 				await get_tree().process_frame
@@ -105,14 +121,14 @@ func enter(area: String) -> void:
 	if asleep:
 		return
 	track = area
-	place = "amb_" + area
+	place = "amb_" + {"hulao": "camp", "chibi": "river"}.get(area, area)
 	hush = 0
 	for sting: String in STINGS:
 		players[sting].stop()
 
 func _process(delta: float) -> void:
 	hush = maxf(0.0, hush - delta)
-	for file: String in LOOPS:
+	for file: String in loops:
 		var goal := 0.0
 		if not film and file == place:
 			goal = AMBIENCE * effects

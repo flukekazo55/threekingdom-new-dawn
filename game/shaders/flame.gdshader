@@ -22,7 +22,7 @@ void fragment() {
 	q.x += (lick * 1.5 + fine * 0.5) * q.y;
 	float body = 0.62 * pow(max(1.0 - q.y, 0.0), 0.75) * smoothstep(-0.05, 0.2, q.y + 0.1);
 	float heat = 1.0 - smoothstep(0.0, max(body, 0.001), abs(q.x));
-	heat *= 1.0 - smoothstep(0.62, 1.0, q.y);
+	heat *= (1.0 - smoothstep(0.62, 1.0, q.y)) * smoothstep(0.0, 0.16, q.y + abs(fine) * 0.1);
 	ALBEDO = mix(vec3(1.0, 0.16, 0.02), vec3(1.0, 0.82, 0.32), smoothstep(0.25, 0.85, heat)) * 1.25;
 	ALPHA = smoothstep(0.02, 0.45, heat);
 }

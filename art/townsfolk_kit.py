@@ -452,6 +452,27 @@ def leaf(p, root, way, long, r, normal, mane, tip, k=1., bone='head', lift=.3, f
     p.tube(path,[r*.7,r,r*.66,0],tint,bone,n,count,flat=flat,axis=normal)
 
 
+def lock(p, points, normal, mane, tip, tone=1., flat=.55, steps=10, bone='head',
+         section=((-1,0),(-.68,.67),(-.25,1),(.22,.92),(.68,.68),(1,0),(.55,-.7),(-.55,-.7)), light=(.72,.92,1.08,1.,.95,.72,.7,.7), **kw):
+    """One thick swept strand of hair. Rows are x, y, z and half width."""
+    # Transport the width across the sweep. A sharper ridge on the lit face breaks up the oval.
+    rows = curve(points, steps)
+    path = [vec(row[:3]) for row in rows]
+    axis, rings = vec(normal), []
+    tints = []
+    for j,(center,row) in enumerate(zip(path,rows)):
+        t = j/(steps-1)
+        tangent = (path[min(j+1,steps-1)]-path[max(0,j-1)]).normalized()
+        side = tangent.cross(axis).normalized()
+        axis = side.cross(tangent).normalized()
+        r = max(0.,float(row[3]))
+        rings.append([center + r*(side*x+axis*(flat*y)) for x,y in section])
+        shade = ease(.03,.67,t)
+        base = mane*(1-shade)+tip*shade
+        tints.append([tone*base*k for k in light])
+    p.grid(rings,lambda j,i,q:tints[j][i],bone,caps=(True,False),**kw)
+
+
 def shape(p, points, middle, tint, bone, off, dome=.002):
     """A painted outline that follows the curve of the face."""
     n = len(points)
@@ -618,11 +639,13 @@ def bake(rig, clips):
         for t in range(length+1):
             transforms = pose(t/length)
             head = transforms['head']
-            for part in ('jaw','lip','brow.L','brow.R'):
-                transforms[part] = head
-            transforms['mouth'] = head if name.split('_')[0] in SMILERS else head @ squash(REST['mouth'],SHUT)
-            for side in 'LR':
-                transforms['pupil.'+side] = transforms['eye.'+side]
+            # A horse has no face bones.
+            if 'jaw' in rest:
+                for part in ('jaw','lip','brow.L','brow.R'):
+                    transforms[part] = head
+                transforms['mouth'] = head if name.split('_')[0] in SMILERS else head @ squash(REST['mouth'],SHUT)
+                for side in 'LR':
+                    transforms['pupil.'+side] = transforms['eye.'+side]
             for bone in rig.pose.bones:
                 key = bone.name
                 delta = transforms[key]

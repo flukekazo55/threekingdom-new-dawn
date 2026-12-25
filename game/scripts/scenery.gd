@@ -26,7 +26,10 @@ var placed := {}
 var skin := paint(PAINT)
 
 func _init() -> void:
-	var library := PIECES.instantiate()
+	learn(PIECES)
+
+func learn(pieces: PackedScene) -> void:
+	var library := pieces.instantiate()
 	for node: MeshInstance3D in library.find_children("*", "MeshInstance3D"):
 		meshes[String(node.name)] = node.mesh
 	library.free()

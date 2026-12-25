@@ -8,6 +8,7 @@ const Interface = preload("res://scripts/hud.gd")
 const Battle = preload("res://scripts/battle.gd")
 const Save = preload("res://scripts/save.gd")
 const Scenery = preload("res://scripts/scenery.gd")
+const Pack = preload("res://scripts/pack.gd")
 const SPEED := 4.0
 const RUN_SPEED := 6.0
 # Radians per pixel, for a finger and for a mouse that turns the view without a button.
@@ -19,18 +20,31 @@ const MOVES := {
 	"cheer_ready": &"Ready", "act_hurt": &"Hit", "act_tired": &"Defeat",
 }
 # The story so far. Every stage is saved the moment it begins.
-enum {TALK, CART, BANDITS, HUNT, REPORT, DONE}
+enum {TALK, CART, BANDITS, HUNT, REPORT, DONE, GUARDS, DUEL, TRIUMPH, PEACE, FLEET, BLAZE, HOMECOMING, LEGEND}
+# Where the last page of the keeper's talk sends the hero. Once everything is told, he may choose.
+const ROUTE := {DONE: World.PASS, GUARDS: World.PASS, DUEL: World.PASS, PEACE: World.RIVER, FLEET: World.RIVER, BLAZE: World.RIVER}
 const LINES := {
 	TALK: ["เสบียงยังมาไม่ถึงหมู่บ้านเลย", "ช่วยไปดูรอยล้อเกวียนที่ทุ่งต้นอ้อทางเหนือทีนะ"],
 	CART: ["เกวียนน่าจะผ่านทุ่งต้นอ้อ  ออกประตูเหนือไปได้เลย"],
 	BANDITS: ["โจรโพกผ้าเหลืองปล้นเสบียงรึ  ฝากท่านจัดการด้วย"],
 	HUNT: ["รอยเท้าโจรขึ้นเหนือไปถึงค่ายของเตียวก๊ก", "เห็นวงแสงบนพื้นเมื่อไรให้รีบออก  ฟ้าจะผ่าตรงนั้น"],
 	REPORT: ["เตียวก๊กพ่ายแล้วจริงหรือ!", "เสบียงกลับมาครบ  เด็กๆ ได้กินอิ่มกันแล้ว", "รับสินน้ำใจจากชาวเมืองชิงหลิวไว้เถิด  ท่าน%s"],
-	DONE: ["เมืองชิงหลิวสงบสุขเพราะท่าน  แวะมาได้เสมอนะ"],
+	DONE: ["มีข่าวร้าย  ตั๋งโต๊ะยึดเมืองหลวงแล้ว", "กองทัพพันธมิตรติดอยู่หน้าด่านเฮาโลก๋วน  ไม่มีใครผ่านไปได้", "ข้าเตรียมม้าเร็วไว้ให้แล้ว  ท่าน%sจะออกเดินทางเลยไหม"],
+	GUARDS: ["ทหารตั๋งโต๊ะยังเฝ้าหน้าด่านอยู่", "พลหอกแทงไกลแต่แทงตรง  ก้าวหลบข้างแล้วค่อยสวน", "ส่วนนายกองเกราะหนัก  ต้องฟันแรงเท่านั้นจึงจะเซ"],
+	DUEL: ["ลิโป้เฝ้าด่านอยู่บนหลังม้าเซ็กเธาว์", "เห็นเส้นแดงบนพื้นเมื่อไรให้หลบออกข้าง  ม้าจะพุ่งมาตามเส้นนั้น"],
+	TRIUMPH: ["ท่านเอาชนะลิโป้ได้หรือ!  ทั้งแผ่นดินเล่าลือกันแล้ว", "กองทัพพันธมิตรผ่านด่านไปได้ก็เพราะท่าน", "นี่คือรางวัลจากเหล่าขุนศึก  รับไว้เถิด  ท่าน%s"],
+	PEACE: ["ศึกใหญ่มาถึงแล้ว  โจโฉยกทัพเรือลงแม่น้ำแยงซี", "ขงเบ้งกับจิวยี่จะใช้ไฟเผากองเรือที่ผาแดงคืนนี้", "แต่ต้องมีคนบุกขึ้นเรือธงก่อน  ท่าน%sจะไปไหม"],
+	FLEET: ["เรือของโจโฉล่ามโซ่ติดกันไว้ทุกลำ", "พื้นไม้มีควันเมื่อไรให้รีบออก  ไฟจะลุกและลามตามลม", "ล่อศัตรูเข้ากองไฟได้  พวกมันก็ร้อนเป็นเหมือนกัน"],
+	BLAZE: ["เตียวเลี้ยวเฝ้าเรือธงอยู่  คันธนูของเขายิงไฟได้แม่นนัก", "อยู่ไกลเขาจะยิง  เข้าใกล้เขาจะถอย  ต้อนให้จนมุมให้ได้"],
+	HOMECOMING: ["แสงไฟที่ผาแดงเห็นมาถึงชิงหลิวเลย!", "โจโฉถอยกลับเหนือไปแล้ว  แผ่นดินใต้รอดเพราะท่าน", "ซุนกวนกับเล่าปี่ฝากของขวัญมาให้  รับไว้เถิด  ท่าน%s"],
+	LEGEND: ["ชาวเมืองเล่าเรื่องของท่านทุกคืนเลย", "อยากกลับไปประลองที่ไหน  ข้าเตรียมทั้งม้าทั้งเรือไว้แล้ว"],
 }
-const THREAT := ["ฟ้าครามสิ้นแล้ว  ฟ้าเหลืองจักรุ่งเรือง!"]
 const THREAT_TIME := 3.6
 const REWARD := [100, 100]
+const TRIBUTE := [200, 200]
+const BOUNTY := [400, 400]
+# From the last soldier's fall until the gate of the pass opens.
+const MUSTER := 3.4
 # Sun angle, colour and strength, then the air of each area: how thick the haze gets and where it starts.
 const DAY := {"sun": Vector3(-38, 58, 0), "light": Color(1, 0.9, 0.72), "power": 1.25, "top": Color(0.36, 0.56, 0.86), "low": Color(0.95, 0.91, 0.84),
 	"ground": Color(0.78, 0.74, 0.62), "ambient": 0.74, "fog": Color(0.72, 0.86, 0.93), "haze": 0.62, "clear": 8.0}
@@ -38,6 +52,16 @@ const DUSK := {"sun": Vector3(-23, 64, 0), "light": Color(1, 0.74, 0.52), "power
 	"ground": Color(0.56, 0.44, 0.46), "ambient": 0.8, "fog": Color(0.86, 0.5, 0.4), "haze": 0.7, "clear": 2.0}
 const DUSK_SKY := {"zenith": Color("4a4f8c"), "horizon": Color("ffb27a"), "peaks": Color("7a4a62"), "cloud_lit": Color("ffcf9a"),
 	"cloud_shade": Color("a8637a"), "sun_glow": Color("ffa04a")}
+# Before sunrise at the pass: cold air, so the torches carry the warmth.
+const DAWN := {"sun": Vector3(-30, 48, 0), "light": Color(0.86, 0.88, 1.0), "power": 1.05, "top": Color(0.3, 0.38, 0.58), "low": Color(0.78, 0.74, 0.8),
+	"ground": Color(0.44, 0.44, 0.5), "ambient": 0.82, "fog": Color(0.58, 0.62, 0.74), "haze": 0.72, "clear": 4.0}
+const DAWN_SKY := {"zenith": Color("34466f"), "horizon": Color("e3b7a4"), "peaks": Color("4c5876"), "cloud_lit": Color("dfc3bf"),
+	"cloud_shade": Color("6f7896"), "sun_glow": Color("ffc9a0")}
+# Red Cliffs at midnight: a cold moon behind, fire everywhere else.
+const NIGHT := {"sun": Vector3(-40, 52, 0), "light": Color(0.66, 0.76, 1.0), "power": 0.95, "top": Color(0.2, 0.28, 0.52), "low": Color(0.72, 0.46, 0.42),
+	"ground": Color(0.42, 0.32, 0.4), "ambient": 0.86, "fog": Color(0.34, 0.13, 0.11), "haze": 0.66, "clear": 14.0}
+const NIGHT_SKY := {"zenith": Color("0f1a3c"), "horizon": Color("a8523c"), "peaks": Color("241f3a"), "cloud_lit": Color("5b5f8c"),
+	"cloud_shade": Color("7a3b3c"), "sun_glow": Color("9fb6ff")}
 
 @onready var world: World = $World
 @onready var player: CharacterBody3D = $Player
@@ -55,10 +79,14 @@ var speaker := ""
 var script_lines: Array = []
 var story := TALK
 var save := Save.new()
+var packs: Dictionary[int, Pack] = {World.PASS: Pack.new("hulao"), World.RIVER: Pack.new("chibi")}
+# Chapters that have been drawn once behind the cover.
+var toured: Array[int] = []
 var loading := true
 # The boss's entrance is watched through a second camera.
 var stage := Camera3D.new()
 var threat := 0.0
+var muster := 0.0
 var warned := false
 var closeness := 0.0
 var steady := false
@@ -101,7 +129,10 @@ func _ready() -> void:
 	hud.restart_requested.connect(restart)
 	hud.purchase_requested.connect(_buy)
 	hud.hero_requested.connect(_choose)
+	hud.road_requested.connect(_ride)
 	add_child(stage)
+	for pack: Pack in packs.values():
+		add_child(pack)
 	stage.fov = 40
 	battle.setup(world, player, visual)
 	battle.met.connect(_on_met)
@@ -118,7 +149,9 @@ func _ready() -> void:
 		weak = OS.has_feature("web") and JavaScriptBridge.eval("window.noGraphicsCard ? 1 : 0", true) == 1
 		var picture: Variant = settings.get("picture") if settings is Dictionary else null
 		hud.set_level("picture", int(picture) if picture is float else 0)
-		await _rehearse()
+		var cover := await _cover()
+		await _rehearse(cover, [[World.VILLAGE, ""], [World.CAMP, "boss"], [World.FIELD, "bandits"]])
+		_uncover(cover)
 	_load(data)
 	_travel(World.VILLAGE)
 	player.position = Vector3(0, 0, 5.5)
@@ -130,8 +163,8 @@ func _ready() -> void:
 
 # --- smooth play --------------------------------------------------------------------
 
-# Browsers compile a shader the first time it is drawn and freeze meanwhile. Draw everything once behind a cover.
-func _rehearse() -> void:
+# Hides the screen and holds the game still. Returns the words on it.
+func _cover() -> Label:
 	var cover := CanvasLayer.new()
 	cover.layer = 50
 	var sheet := ColorRect.new()
@@ -139,7 +172,6 @@ func _rehearse() -> void:
 	sheet.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var words := Label.new()
 	words.text = "กำลังเตรียมฉาก"
-	var steps := 0
 	words.add_theme_font_override("font", hud.THAI)
 	words.add_theme_font_size_override("font_size", 24)
 	words.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -156,46 +188,85 @@ func _rehearse() -> void:
 	set_physics_process(false)
 	set_process(false)
 	await _frames(2)
+	return words
+
+func _uncover(words: Label) -> void:
+	battle.sound.asleep = false
+	battle.sound._mute()
+	set_process_input(true)
+	set_process_unhandled_input(true)
+	set_physics_process(true)
+	set_process(true)
+	get_tree().paused = false
+	words.get_parent().get_parent().queue_free()
+
+# Browsers compile a shader the first time it is drawn and freeze meanwhile. Draw everything once behind a cover.
+func _rehearse(words: Label, stops: Array) -> void:
+	var steps := 0
+	# Firefox prepares shaders far more slowly: 13 s in all on a fast computer, where the others need 4.
+	var firefox: bool = OS.has_feature("web") and JavaScriptBridge.eval("/firefox/i.test(navigator.userAgent) ? 1 : 0", true) == 1
+	var patience := "Firefox อาจใช้เวลาถึงครึ่งนาที เกมไม่ได้ค้าง\nเปิดด้วย Chrome, Edge หรือ Safari จะเร็วกว่า" if firefox else "ครั้งแรกใช้เวลานานกว่าปกติเล็กน้อย"
 	player.position = Vector3(0, 0, 3.4)
-	for stop: Array in [[World.VILLAGE, ""], [World.CAMP, "boss"], [World.FIELD, "bandits"]]:
+	for stop: Array in stops:
 		steps += 1
-		words.text = "กำลังเตรียมฉาก  %d / 3\nครั้งแรกใช้เวลานานกว่าปกติเล็กน้อย" % steps
+		words.text = "กำลังเตรียมฉาก%s\n%s" % ["  %d / %d" % [steps, stops.size()] if stops.size() > 1 else "", patience]
 		await _frames(2)
 		world.load_area(stop[0])
-		_mood(DUSK if stop[0] == World.CAMP else DAY)
+		_mood(stop[0])
 		battle.enter_area(stop[1])
 		_follow()
-		# Firelight needs its own shaders, so the camp is drawn once more beside a flame.
-		for lit: bool in [false, true] if stop[0] == World.CAMP else [false]:
+		# Firelight needs its own shaders, so these are drawn once more beside a flame.
+		for lit: bool in [false, true] if stop[0] not in [World.VILLAGE, World.FIELD] else [false]:
 			if lit:
 				var lamp := OmniLight3D.new()
 				lamp.omni_range = 14
 				lamp.position = Vector3(0, 1.5, 2)
 				world.add_child(lamp)
 			battle.rehearse(Vector3(0, 0.6, 0.6))
-			visual.perform(&"Attack")
-			for i in 14:
-				visual.animate(0.03, 0.0, false, false)
-				if i % 5 == 4:
-					await _frames(1)
-			await _frames(1)
-		for who: int in [Heroes.ZHANG_FEI, Heroes.ZHAO_YUN] if stop[0] == World.FIELD else [Heroes.GUAN_YU]:
+			await _swing_once(visual)
+		for who: int in {World.FIELD: [Heroes.ZHANG_FEI, Heroes.ZHAO_YUN], World.PASS: [Heroes.GUAN_YU, Heroes.ZHANG_FEI, Heroes.ZHAO_YUN], World.RIVER: [Heroes.GUAN_YU, Heroes.ZHANG_FEI, Heroes.ZHAO_YUN]}.get(stop[0], [Heroes.GUAN_YU]):
 			_open_film(stop[0], stop[0] != World.VILLAGE, who)
-			for moment: float in [5.6, 7.4, 8.2]:
+			for moment: float in [5.6, 7.4, 7.7, 8.2]:
 				film.elapsed = moment
 				await _frames(2)
+			# The trail of the blade has a shader of its own in the film, and another one out of reach of any lamp.
+			film.set_process(false)
+			for lit: bool in [true, false]:
+				if not lit:
+					for lamp in film.find_children("*", "OmniLight3D", true, false):
+						lamp.hide()
+				film.hero.reset_pose()
+				await _swing_once(film.hero)
 			_close_film()
 	visual.reset_pose()
 	camera.make_current()
 	battle.shake = 0
 	await battle.sound.wake()
-	AudioServer.set_bus_mute(0, false)
-	set_process_input(true)
-	set_process_unhandled_input(true)
-	set_physics_process(true)
-	set_process(true)
-	get_tree().paused = false
-	cover.queue_free()
+
+# Downloads a chapter if it is not here yet and draws it once. False if it would not come.
+func _open_road(area: int) -> bool:
+	if area in toured or DisplayServer.get_name() == "headless":
+		return true
+	_clear_input()
+	var words := await _cover()
+	var pack := packs[area]
+	pack.fetch()
+	while pack.busy:
+		words.text = "กำลังเดินทางไป%s  %s" % [World.NAMES[area], pack.progress()]
+		await _frames(1)
+	if pack.here():
+		await _rehearse(words, [[area, "guards" if area == World.PASS else "fleet"]])
+		toured.append(area)
+	_uncover(words)
+	return area in toured
+
+func _swing_once(hero: GuanYu) -> void:
+	hero.perform(&"Attack")
+	for i in 14:
+		hero.animate(0.03, 0.0, false, false)
+		if i % 5 == 4:
+			await _frames(1)
+	await _frames(1)
 
 func _frames(count: int) -> void:
 	for i in count:
@@ -271,7 +342,7 @@ func _load(data: Dictionary) -> void:
 	battle.coins = Save.whole(data, "coins", 0, Save.MAX_NUMBER)
 	for kind: String in battle.gear:
 		battle.gear[kind] = Save.whole(data, kind, 0, Battle.PRICES.size())
-	story = Save.whole(data, "story", TALK, DONE)
+	story = Save.whole(data, "story", TALK, LEGEND)
 	_cast(Save.whole(data, "hero", 0, Heroes.CAST.size() - 1))
 	var settings: Variant = data.get("settings")
 	if settings is Dictionary:
@@ -341,7 +412,7 @@ func restart() -> void:
 	for kind: String in battle.gear:
 		battle.gear[kind] = 0
 	battle.energy = 30
-	battle.greeted = false
+	battle.greeted.clear()
 	story = TALK
 	open_menu("")
 	_wake(Vector3(0, 0, 5.5), "")
@@ -356,17 +427,23 @@ func _advance(next: int) -> void:
 func _travel(area: int) -> void:
 	world.barred = story < HUNT
 	warned = false
+	muster = 0
 	# Once beaten, the bandits stay away until the whole story is told.
 	var who := ""
-	if area == World.FIELD and (story < HUNT or (story == DONE and world.area == World.VILLAGE)):
+	if area == World.FIELD and (story < HUNT or (story >= DONE and world.area == World.VILLAGE)):
 		who = "bandits"
-	elif area == World.CAMP and story in [HUNT, DONE]:
+	elif area == World.CAMP and (story == HUNT or story >= DONE):
 		who = "boss"
+	elif area == World.PASS and story != TRIUMPH:
+		who = "lubu" if story == DUEL else "guards"
+	elif area == World.RIVER and story != HOMECOMING:
+		who = "liao" if story == BLAZE else "fleet"
 	world.load_area(area)
-	_mood(DUSK if area == World.CAMP else DAY)
+	_mood(area)
 	battle.enter_area(who)
 
-func _mood(air: Dictionary) -> void:
+func _mood(area: int) -> void:
+	var air: Dictionary = {World.CAMP: DUSK, World.PASS: DAWN, World.RIVER: NIGHT}.get(area, DAY)
 	$Sun.rotation_degrees = air.sun
 	$Sun.light_color = air.light
 	$Sun.light_energy = air.power
@@ -379,9 +456,10 @@ func _mood(air: Dictionary) -> void:
 	env.fog_light_color = air.fog
 	env.fog_density = air.haze
 	env.fog_depth_begin = air.clear
-	if air == DUSK:
-		for paint: String in DUSK_SKY:
-			world.sky.set_shader_parameter(paint, DUSK_SKY[paint])
+	if air != DAY:
+		var paints := DUSK_SKY if air == DUSK else DAWN_SKY if air == DAWN else NIGHT_SKY
+		for paint: String in paints:
+			world.sky.set_shader_parameter(paint, paints[paint])
 		world.sky.set_shader_parameter("sun", $Sun.basis.z)
 		world.art.skin.set_shader_parameter("glow", 1.8)
 
@@ -390,6 +468,24 @@ func _on_won() -> void:
 		last_line = "เตียวก๊กพ่ายแล้ว  ค่ายโพกผ้าเหลืองแตก"
 		world.unbar()
 		_advance(REPORT if story == HUNT else story)
+		return
+	if battle.group == "guards":
+		last_line = "ทหารเฝ้าด่านแตกพ่าย  ประตูด่านกำลังเปิด!"
+		muster = MUSTER
+		_advance(DUEL if story == GUARDS else story)
+		return
+	if battle.group == "lubu":
+		last_line = "ลิโป้ถอยทัพ  ด่านเฮาโลก๋วนแตกแล้ว"
+		_advance(TRIUMPH if story == DUEL else story)
+		return
+	if battle.group == "fleet":
+		last_line = "ทหารเรือแตกพ่าย  มีคนออกมาจากหอเรือ!"
+		muster = MUSTER
+		_advance(BLAZE if story == FLEET else story)
+		return
+	if battle.group == "liao":
+		last_line = "เตียวเลี้ยวถอยทัพ  กองเรือโจโฉลุกเป็นทะเลเพลิง"
+		_advance(HOMECOMING if story == BLAZE else story)
 		return
 	last_line = "โจรแตกพ่าย  รอยล้อเกวียนมุ่งขึ้นเหนือ" + ("\nได้เงินแล้ว แวะร้านค้าในเมืองก่อนก็ได้" if battle.can_shop() else "")
 	if story in [CART, BANDITS]:
@@ -441,6 +537,9 @@ func _wake(at: Vector3, news: String) -> void:
 	_journal()
 
 func _journal() -> void:
+	# Fetched quietly as soon as the road is open, so the ride seldom has to wait.
+	if story in ROUTE and DisplayServer.get_name() != "headless":
+		packs[ROUTE[story]].fetch()
 	var home := world.area == World.VILLAGE
 	var task := ""
 	match story:
@@ -455,7 +554,23 @@ func _journal() -> void:
 		REPORT:
 			task = "แจ้งข่าวดีกับผู้ดูแลคลัง" if home else "กลับไปหาผู้ดูแลคลัง"
 		DONE:
-			task = "จบเรื่องแล้ว  ·  ท้าสู้อีกครั้งได้ทางเหนือ"
+			task = "ผู้ดูแลคลังมีข่าวจากเมืองหลวง" if home else "กลับไปหาผู้ดูแลคลัง"
+		GUARDS:
+			task = "ฝ่าทหารเฝ้าด่านเฮาโลก๋วน" if world.area == World.PASS else "ขอม้าเร็วจากผู้ดูแลคลัง"
+		DUEL:
+			task = "เอาชนะลิโป้หน้าด่าน" if world.area == World.PASS else "ขอม้าเร็วกลับไปสู้ลิโป้"
+		TRIUMPH:
+			task = "แจ้งข่าวชัยชนะกับผู้ดูแลคลัง" if home else "กลับเมืองชิงหลิวทางประตูใต้"
+		PEACE:
+			task = "ผู้ดูแลคลังมีข่าวจากแม่น้ำแยงซี" if home else "กลับไปหาผู้ดูแลคลัง"
+		FLEET:
+			task = "ปราบทหารเรือบนเรือธงโจโฉ" if world.area == World.RIVER else "ขอเรือเร็วจากผู้ดูแลคลัง"
+		BLAZE:
+			task = "เอาชนะเตียวเลี้ยวกลางกองไฟ" if world.area == World.RIVER else "ขอเรือเร็วกลับไปสู้เตียวเลี้ยว"
+		HOMECOMING:
+			task = "แจ้งข่าวชัยชนะกับผู้ดูแลคลัง" if home else "กลับเมืองชิงหลิวทางสะพานเรือ"
+		LEGEND:
+			task = "จบตอนที่ 3 แล้ว  ·  ท้าสู้อีกครั้งได้ทุกสนาม"
 	var hint := "ลากเพื่อหมุนกล้อง" if hud.touch else "WASD เดิน · Shift วิ่ง · Space หลบ · Q ตั้งรับ\nคลิกซ้าย ฟัน · คลิกขวา ฟันแรง · Tab ใช้เมาส์กดปุ่ม"
 	hud.update_journal(World.NAMES[world.area], task, hint if last_line.is_empty() else last_line)
 
@@ -464,12 +579,12 @@ func goal() -> Vector3:
 	var north := Vector3(0, 0, -World.GATE_Z)
 	match world.area:
 		World.VILLAGE:
-			return World.KEEPER if story in [TALK, REPORT] else north
+			return World.KEEPER if story == TALK or story >= REPORT else north
 		World.FIELD:
-			if story in [TALK, REPORT]:
+			if story == TALK or story >= REPORT:
 				return -north
 			return World.CART if story == CART else Vector3(0, 0, -5.2) if story == BANDITS else north
-	return World.BOSS if battle.group == "boss" and not battle.cleared else -north
+	return World.BOSS if muster > 0 or (battle.group and not battle.cleared) else -north
 
 func nearby() -> bool:
 	return world.keeper != null and player.position.distance_to(World.KEEPER) <= 2.0
@@ -515,7 +630,7 @@ func interact() -> void:
 		return
 	page += 1
 	last_line = script_lines[page].replace("%s", Heroes.CAST[hud.who].name)
-	hud.show_line(speaker, last_line, page, script_lines.size())
+	hud.show_line(speaker, last_line, page, script_lines.size(), "ออกเดินทาง" if story in ROUTE else "เลือกสนาม" if story == LEGEND else "รับทราบ")
 	world.keeper.face.say(last_line)
 	_film_talk()
 	stage.make_current()
@@ -536,6 +651,34 @@ func _finish_dialog() -> void:
 		battle.sound.play("win")
 		hud.tell("จบเรื่อง  โจรโพกผ้าเหลือง\n" + news, 6.0)
 		_advance(DONE)
+	elif story == TRIUMPH:
+		var news := battle.gain(TRIBUTE[0], TRIBUTE[1])
+		battle.sound.play("win")
+		hud.tell("จบตอนที่ 2  ศึกด่านเฮาโลก๋วน\n" + news, 6.0)
+		_advance(PEACE)
+	elif story == HOMECOMING:
+		var news := battle.gain(BOUNTY[0], BOUNTY[1])
+		battle.sound.play("win")
+		hud.tell("จบตอนที่ 3  ศึกผาแดง\n" + news, 6.0)
+		_advance(LEGEND)
+	elif story == LEGEND:
+		open_menu("ออกเดินทาง")
+	elif story in ROUTE:
+		_ride(ROUTE[story])
+
+func _ride(area: int) -> void:
+	open_menu("")
+	if not await _open_road(area):
+		hud.tell("โหลดสนามไม่สำเร็จ  ตรวจอินเทอร์เน็ตแล้วคุยอีกครั้ง", 5.0)
+		return
+	if story in [DONE, PEACE]:
+		_advance(GUARDS if story == DONE else FLEET)
+	_travel(area)
+	player.position = Vector3(0, 0, 7.1)
+	visual.rotation.y = PI
+	reset_camera()
+	last_line = ""
+	_journal()
 
 func _end_dialog() -> void:
 	visual.reset_pose()
@@ -554,32 +697,31 @@ func _end_dialog() -> void:
 		battle.alert()
 	_journal()
 
-# The boss looks up, thunder answers, and the fight begins.
+# The boss looks up, speaks, and the fight begins.
 func _on_met() -> void:
 	_clear_input()
 	visual.reset_pose()
 	var to := battle.boss.position - player.position
 	visual.rotation.y = atan2(to.x, to.z)
 	threat = 0
-	speaker = "เตียวก๊ก"
-	script_lines = THREAT
+	speaker = battle.boss.title
+	script_lines = [battle.boss.threat]
 	page = 0
-	last_line = THREAT[0]
+	last_line = battle.boss.threat
 	hud.show_line(speaker, last_line, 0, 1, "เริ่มสู้")
-	battle.boss.idle = "Storm"
+	battle.boss.idle = battle.boss.taunt
 	battle.boss.figure.face.say(last_line)
 	player.hide()
-	battle.sound.play("roar")
-	for i in 4:
-		battle.seal(battle.boss.position + Vector3(2.1 * (1 if i % 2 else -1), 0, 1.0 - 2.0 * (i / 2)), 0.9 + 0.35 * i, [])
+	battle.boss.greet(battle)
 	_film_boss()
 	stage.make_current()
 
 func _film_boss() -> void:
 	var u := smoothstep(0.0, THREAT_TIME * 0.5, threat)
 	var foot := battle.boss.position
-	stage.position = foot + Vector3(-1.1 + 0.8 * u, 0.9 + 0.35 * u, 3.4 - 1.75 * u)
-	stage.look_at(foot + Vector3(0, 1.12 - 0.04 * u, 0))
+	var view := battle.boss.view
+	stage.position = foot + (view[0] as Vector3).lerp(view[1], u)
+	stage.look_at(foot + Vector3.UP * float(view[2]))
 
 # Over the hero's shoulder, on the side where the keeper's brush does not hide his mouth.
 func _film_talk() -> void:
@@ -905,6 +1047,12 @@ func _physics_process(delta: float) -> void:
 	if battle.fallen > 1.7:
 		battle.fallen = 0
 		_revive()
+	elif world.at_gate(player.position) and battle.boss and battle.engaged:
+		# Rolling away from a blow must not end the duel by accident. Losing costs nothing, so nobody is trapped.
+		player.position.z = signf(player.position.z) * (World.GATE_Z - 0.52)
+		if not warned:
+			warned = true
+			hud.tell("ศึกยังไม่จบ  ออกจากสนามไม่ได้", 2.0)
 	elif world.at_gate(player.position) and not visual.down:
 		var side := world.at_gate(player.position)
 		_travel(World.ROADS[world.area][side])
@@ -918,6 +1066,10 @@ func _physics_process(delta: float) -> void:
 	elif world.bar and not warned and player.position.distance_to(world.bar.position) < 2.6:
 		warned = true
 		hud.tell("ทางขึ้นเหนือถูกขวางไว้  ต้องไล่โจรให้หมดก่อน", 2.4)
+	if muster > 0 and not visual.down:
+		muster -= delta
+		if muster <= 0:
+			battle.enter_area("lubu" if world.area == World.PASS else "liao")
 	if battle.parley:
 		threat += delta
 		_film_boss()
@@ -926,6 +1078,9 @@ func _physics_process(delta: float) -> void:
 	# Step back and look down a little while blades are out.
 	closeness = move_toward(closeness, 1.0 if battle.engaged else 0.0, delta * 1.4)
 	_follow()
+	if battle.boss:
+		var fighting := battle.engaged and not battle.parley and battle.boss.alive()
+		battle.boss.fade(battle.boss.cover(camera.global_position, player.position + Vector3.UP * 0.9) if fighting else 0.0, delta)
 
 func _follow() -> void:
 	rig.position = player.position + Vector3.UP * 0.95

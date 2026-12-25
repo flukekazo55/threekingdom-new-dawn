@@ -4,9 +4,10 @@ extends Node3D
 const TOWN := preload("res://assets/townsfolk/townsfolk.glb")
 const Face := preload("res://scripts/face.gd")
 const CLOTH := preload("res://shaders/townsfolk.gdshader")
+const Drape := preload("res://scripts/drape.gd")
 # Ground covered by one Walk loop, as authored in art/motions.py.
 const STRIDE := 0.8
-const LOOPS := ["Idle", "Walk", "Talk", "Run", "Block"]
+const LOOPS := ["Idle", "Walk", "Talk", "Run", "Block", "Ride", "RideCharge", "Stance", "Prowl"]
 
 var cast := TOWN
 var person := "Keeper"
@@ -15,7 +16,8 @@ var animator: AnimationPlayer
 var body: MeshInstance3D
 var fabric := ShaderMaterial.new()
 var clip := ""
-var breeze := 0.0
+var drape: Drape
+var bones: Skeleton3D
 var face: Face
 
 func _ready() -> void:
@@ -29,14 +31,18 @@ func _ready() -> void:
 	fabric.shader = CLOTH
 	fabric.set_shader_parameter("pattern", (body.mesh.surface_get_material(0) as BaseMaterial3D).albedo_texture)
 	body.material_override = fabric
-	body.extra_cull_margin = 0.2
+	body.extra_cull_margin = 0.5
 	animator = model.get_node("AnimationPlayer")
 	animator.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	for title in animator.get_animation_list():
 		if title.get_slice("_", 1) in LOOPS:
 			animator.get_animation(title).loop_mode = Animation.LOOP_LINEAR
-	face = Face.new(model.find_children("*", "Skeleton3D")[0], person)
-	animator.mixer_applied.connect(face.show)
+	bones = model.find_children("*", "Skeleton3D")[0]
+	drape = Drape.new(bones, fabric)
+	# A horse keeps a straight face.
+	if bones.find_bone("jaw") >= 0:
+		face = Face.new(bones, person)
+		animator.mixer_applied.connect(face.show)
 	animate(0.0, 0.0)
 
 func act(next: String, blend := 0.2) -> void:
@@ -45,9 +51,9 @@ func act(next: String, blend := 0.2) -> void:
 		animator.play(person + "_" + clip, blend)
 
 func blow(delta: float) -> void:
-	breeze += delta * 4.2
-	fabric.set_shader_parameter("phase", breeze)
-	face.live(delta, clip)
+	drape.blow(delta)
+	if face:
+		face.live(delta, clip)
 
 func animate(delta: float, distance: float) -> void:
 	blow(delta)

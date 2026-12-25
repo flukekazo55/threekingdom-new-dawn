@@ -3,6 +3,9 @@ extends Node3D
 # Hit detection, rewards and defeat for the field encounter. main.gd steps this after moving the hero.
 const Bandit = preload("res://scripts/bandit.gd")
 const Boss = preload("res://scripts/boss.gd")
+const LuBu = preload("res://scripts/lu_bu.gd")
+const Blaze = preload("res://scripts/blaze.gd")
+const Liao = preload("res://scripts/liao.gd")
 const GuanYu = preload("res://scripts/guan_yu.gd")
 const World = preload("res://scripts/world.gd")
 const Sound = preload("res://scripts/sound.gd")
@@ -12,12 +15,12 @@ const BOLT := preload("res://shaders/bolt.gdshader")
 const STAR := preload("res://shaders/star.gdshader")
 const FLAME := preload("res://shaders/flame.gdshader")
 const DEF := 12
-const SCORES := {World.VILLAGE: "village", World.FIELD: "field", World.CAMP: "camp"}
+const SCORES := {World.VILLAGE: "village", World.FIELD: "field", World.CAMP: "camp", World.PASS: "hulao", World.RIVER: "chibi"}
 const MAX_ENERGY := 60
 const SKILL_COST := 20
 const ENERGY_PER_HIT := 5
 # EXP and coins for each group.
-const REWARDS := {"bandits": [30, 15], "boss": [100, 60]}
+const REWARDS := {"bandits": [30, 15], "boss": [100, 60], "guards": [90, 60], "lubu": [250, 200], "fleet": [160, 120], "liao": [400, 300]}
 const POTIONS := 3
 # What each step of the shop adds, and what the steps cost. The first fight pays for exactly one.
 const GEAR := {"blade": 3, "armor": 15, "flask": 1}
@@ -31,12 +34,19 @@ const CUTS := {
 	&"Cleave": [1.4, 5.0, 0.09, true], &"Skill": [1.6, 5.5, 0.1, true],
 }
 const CAMP := [["Shield", 0.0, -4.7], ["Soldier", -1.75, -5.3], ["Soldier", 1.75, -5.5], ["Archer", 0.3, -7.3]]
+const GUARDS := [["Captain", 0.0, -5.0], ["Pike", -2.2, -4.6], ["Pike", 2.2, -4.6], ["Crossbow", -3.6, -6.6], ["Crossbow", 3.6, -6.6]]
+const FLEET := [["Mate", 0.0, -5.0], ["Marine", -2.4, -4.4], ["Marine", 2.4, -4.4], ["Firebow", -4.4, -6.4], ["Firebow", 4.4, -6.4]]
+const CRIES := {"bandits": "โจรโพกผ้าเหลืองบุก!", "guards": "ทหารตั๋งโต๊ะเข้าโจมตี!", "fleet": "ทหารเรือโจโฉบุก!  ระวังพื้นเรือติดไฟ"}
 const GUARD_FACTOR := 0.5
 const BLADE_REACH := 0.22
 const BODY := 0.3
 const ARROW_SPEED := 9.5
 const TALISMAN_SPEED := 6.2
 const SEAL_RADIUS := 1.15
+# Fire bites this often, and takes this share of the hero's health or of his attack from a foe.
+const SCORCH := 0.55
+const SINGE := 0.045
+const ROAST := 0.4
 
 var world: World
 var player: CharacterBody3D
@@ -59,11 +69,11 @@ var cut: Array[Bandit] = []
 var aim: Bandit
 var arrow_mesh: Mesh
 var talisman_mesh: Mesh
-# Who stands in this area: "bandits", "boss" or nobody.
+# Who stands in this area: "bandits", "guards", "fleet", "boss", "lubu", "liao" or nobody.
 var group := ""
 var boss: Boss
-# The boss speaks once per visit to the game before the first fight.
-var greeted := false
+# Each boss speaks once per visit to the game, before the first fight.
+var greeted: Array[String] = []
 var parley := false
 var potions := POTIONS
 var gear := {"blade": 0, "armor": 0, "flask": 0}
@@ -72,6 +82,9 @@ var shove := Vector3.ZERO
 # Seals on the ground and the bolts that answer them. Stepped here, so menus and films freeze them.
 var seals: Array[Dictionary] = []
 var bolts: Array[Dictionary] = []
+# The burning deck of Red Cliffs, or nothing.
+var blaze: Blaze
+var heat := 0.0
 var grit: Dictionary[String, StandardMaterial3D] = {}
 
 signal told(text: String, seconds: float)
@@ -96,7 +109,7 @@ func setup(where: World, body: CharacterBody3D, hero: GuanYu) -> void:
 func wear(hero: GuanYu) -> void:
 	visual = hero
 	visual.began.connect(_began)
-	visual.stepped.connect(func() -> void: sound.play("step_stone" if world.area == World.VILLAGE else "step_grass"))
+	visual.stepped.connect(func() -> void: sound.play({World.VILLAGE: "step_stone", World.RIVER: "step_wood"}.get(world.area, "step_grass")))
 
 # --- rules ----------------------------------------------------------------------
 
@@ -154,17 +167,36 @@ func enter_area(who := "") -> void:
 	shove = Vector3.ZERO
 	safe = 0
 	group = who
+	heat = 0
+	# The second enemy of an area arrives without loading it again.
+	if is_instance_valid(blaze):
+		blaze.queue_free()
+	blaze = null
+	if world.area == World.RIVER:
+		blaze = Blaze.new()
+		blaze.caught.connect(func(at: Vector3) -> void:
+			sound.play("fire", 0.8)
+			burst("spark", at + Vector3.UP * 0.2, Color("ff9a3c"), 10, 3.0))
+		world.add_child(blaze)
+	if world.area in [World.PASS, World.RIVER]:
+		sound.learn(SCORES[world.area])
 	sound.enter(SCORES[world.area])
 	if world.area == World.VILLAGE:
 		hp = max_hp()
 		potions = max_potions()
 		changed.emit()
-	if group == "bandits":
-		for post: Array in CAMP:
+	if group in CRIES:
+		for post: Array in {"bandits": CAMP, "guards": GUARDS, "fleet": FLEET}[group]:
 			_post(post[0], Vector3(post[1], 0.02, post[2]))
 	elif group == "boss":
 		boss = Boss.new()
 		_place(boss, World.BOSS)
+	elif group == "lubu":
+		boss = LuBu.new()
+		_place(boss, World.RIDER)
+	elif group == "liao":
+		boss = Liao.new()
+		_place(boss, World.RIDER)
 
 func _post(kind: String, at: Vector3) -> Bandit:
 	var foe := Bandit.new()
@@ -181,8 +213,8 @@ func _place(foe: Bandit, at: Vector3) -> void:
 func alert() -> void:
 	if engaged or parley or cleared:
 		return
-	if boss and not greeted:
-		greeted = true
+	if boss and boss.kind not in greeted:
+		greeted.append(boss.kind)
 		parley = true
 		# An early blow may have roused him. He speaks first.
 		boss._enter(Bandit.CAMP)
@@ -190,24 +222,24 @@ func alert() -> void:
 		return
 	engaged = true
 	sound.play("alert")
-	sound.track = "boss" if boss else "battle"
-	told.emit("เตียวก๊ก ขุนพลฟ้า!" if boss else "โจรโพกผ้าเหลืองบุก!", 1.6)
+	sound.track = group if group in ["lubu", "liao"] else "boss" if boss else "battle"
+	told.emit(boss.cry if boss else CRIES[group], 1.6)
 	for foe in foes:
 		foe.provoke()
 
-func _busy(kind: String, limit: int) -> bool:
+func _busy(shooting: bool, limit: int) -> bool:
 	var count := 0
 	for foe in foes:
-		if (foe.kind == "Archer") == (kind == "Archer") and (foe.pressing or foe.state == Bandit.STRIKE):
+		if foe.shoots() == shooting and (foe.pressing or foe.state == Bandit.STRIKE):
 			count += 1
 	return count >= limit
 
 # Two blades and one bow may threaten at a time.
 func may_press() -> bool:
-	return not _busy("blade", 2)
+	return not _busy(false, 2)
 
 func may_shoot() -> bool:
-	return not _busy("Archer", 1)
+	return not _busy(true, 1)
 
 # Bandits keep apart from each other and from the hero.
 func elbow_room(foe: Bandit) -> Vector3:
@@ -215,7 +247,12 @@ func elbow_room(foe: Bandit) -> Vector3:
 	for other in foes:
 		if other != foe and other.alive():
 			push += _apart(foe.position - other.position, 0.425 * (foe.bulk + other.bulk))
-	return push + _apart(foe.position - player.position, 0.72 * foe.bulk) * 1.5
+	if blaze:
+		push += blaze.shy(foe.position, 1.15) * 3.2
+	var line := foe.trunk()
+	var hero := Vector2(player.position.x, player.position.z)
+	var gap := Geometry2D.get_closest_point_to_segment(hero, line[0], line[1]) - hero
+	return push + _apart(Vector3(gap.x, 0, gap.y), 0.72 * foe.bulk) * 1.5
 
 func _apart(gap: Vector3, room: float) -> Vector3:
 	gap.y = 0
@@ -270,8 +307,9 @@ func _swing(delta: float) -> void:
 	for foe in foes:
 		if not foe.alive() or foe in cut:
 			continue
-		var body := Vector2(foe.position.x, foe.position.z)
-		if body.distance_to(Geometry2D.get_closest_point_to_segment(body, from, tip)) < BODY * foe.bulk + 0.08:
+		var line := foe.trunk()
+		var touch := Geometry2D.get_closest_points_between_segments(from, tip, line[0], line[1])
+		if touch[0].distance_to(touch[1]) < BODY * foe.bulk + 0.08:
 			cut.append(foe)
 			_land(foe, CUTS[visual.action])
 
@@ -291,7 +329,7 @@ func _wound(foe: Bandit, power: float, blocked: bool, push: Vector3, pause: floa
 	foe.hurt(amount, push, not blocked, pause)
 	alert()
 	var at := foe.position + (Vector3.UP * 0.75 - push.normalized() * 0.22) * foe.bulk
-	var top := foe.position + Vector3.UP * 1.36 * (foe.bulk - 1.0)
+	var top := foe.position + Vector3.UP * (foe.crown() - 1.36)
 	if blocked:
 		sound.play("block")
 		burst("spark", at, Color("ffe9a0"), 10, 3.2)
@@ -320,13 +358,14 @@ func dragon() -> void:
 
 # --- the bandits strike ---------------------------------------------------------------
 
-func strike_hero(from: Vector3, power: int, factor: float) -> void:
+# True if the blow went home: not dodged, not caught on the guard.
+func strike_hero(from: Vector3, power: int, factor: float) -> bool:
 	if visual.down or safe > 0:
-		return
+		return false
 	if visual.action == &"Dodge":
 		number(player.position, "หลบ", Color("9fdcff"), 0.8)
 		safe = 0.25
-		return
+		return false
 	var push := ((player.position - from) * Vector3(1, 0, 1)).normalized()
 	var at := player.position + Vector3.UP * 0.75 - push * 0.3
 	var guarded := visual.action == &"Guard"
@@ -347,12 +386,37 @@ func strike_hero(from: Vector3, power: int, factor: float) -> void:
 		# A committed swing is not interrupted.
 		if not GuanYu.SWINGS.has(visual.action):
 			visual.flinch()
+	_check_fall()
+	return not guarded
+
+func _check_fall() -> void:
 	if hp == 0:
 		visual.collapse()
 		fallen = 0
 		sound.play("lose")
 		sound.track = ""
 		told.emit("พ่ายแพ้", 3.0)
+
+# Fire takes a little at a time from anyone who stands in it. It never throws the hero off balance and never shields him from a blow.
+func _burn(delta: float) -> void:
+	blaze.step(delta, engaged and not cleared and not visual.down)
+	heat -= delta
+	if heat > 0:
+		return
+	heat = SCORCH
+	if not visual.down and visual.action != &"Dodge" and blaze.burning(player.position):
+		hp = maxi(0, hp - ceili(max_hp() * SINGE))
+		hurt_glow = maxf(hurt_glow, 0.7)
+		sound.play("fire", 1.2)
+		number(player.position, str(ceili(max_hp() * SINGE)), Color("ff9a3c"), 0.9)
+		changed.emit()
+		_check_fall()
+	for foe in foes:
+		if foe.alive() and foe.state != Bandit.CAMP and blaze.burning(foe.position):
+			foe.hurt(roundi(atk() * ROAST), foe.knock, false, 0.0)
+			number(foe.position + Vector3.UP * (foe.crown() - 1.36), str(roundi(atk() * ROAST)), Color("ff9a3c"), 0.8)
+			if not foe.alive():
+				sound.play("foe_die")
 
 func _chest(foe: Bandit) -> Vector3:
 	return foe.position + foe.basis * Vector3(-0.09, 0.76, 0.3)
@@ -370,22 +434,42 @@ func loose(foe: Bandit) -> void:
 	arrow.material_override = foe.figure.fabric
 	_launch(arrow, _chest(foe), foe.rotation.y, ARROW_SPEED, 1.3, [foe.stats.atk, foe.stats.power])
 
-func cast_talisman(from: Bandit, spread: float, power: float) -> void:
-	var paper := MeshInstance3D.new()
-	paper.mesh = talisman_mesh
-	paper.material_override = from.figure.fabric
+# A burning arrow comes down on the spot it was aimed at and sets light to the deck there.
+func loose_fire(foe: Bandit, at: Vector3, blow: Array, fuel: int) -> void:
+	sound.play("arrow", 0.9)
+	var arrow := _fire_arrow(foe)
+	var from := _chest(foe) + Vector3.UP * 0.12
+	var flat := (at - from) * Vector3(1, 0, 1)
+	_launch(arrow, from, atan2(flat.x, flat.z), ARROW_SPEED, maxf(flat.length(), 1.0) / ARROW_SPEED, blow)
+	arrow.rotation.x = atan2(from.y - 0.1, maxf(flat.length(), 1.0))
+	arrow.set_meta("fuel", fuel)
+
+func _fire_arrow(foe: Bandit) -> MeshInstance3D:
+	var arrow := MeshInstance3D.new()
+	arrow.mesh = arrow_mesh
+	arrow.material_override = foe.figure.fabric
+	arrow.add_child(_torch(Vector3(0.42, 0.5, 1), Vector3(0, -0.08, 0.42)))
+	return arrow
+
+func _torch(size: Vector3, at: Vector3) -> MeshInstance3D:
 	var fire := MeshInstance3D.new()
 	var card := QuadMesh.new()
 	card.size = Vector2.ONE
 	card.center_offset.y = 0.5
 	fire.mesh = card
-	fire.scale = Vector3(0.62, 0.72, 1)
-	fire.position = Vector3(0, -0.2, 0)
+	fire.scale = size
+	fire.position = at
 	fire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var paint := World.Scenery.paint(FLAME)
 	paint.set_shader_parameter("phase", randf())
 	fire.material_override = paint
-	paper.add_child(fire)
+	return fire
+
+func cast_talisman(from: Bandit, spread: float, power: float) -> void:
+	var paper := MeshInstance3D.new()
+	paper.mesh = talisman_mesh
+	paper.material_override = from.figure.fabric
+	paper.add_child(_torch(Vector3(0.62, 0.72, 1), Vector3(0, -0.2, 0)))
 	var yaw := from.rotation.y + spread
 	_launch(paper, from.position + Vector3(sin(yaw) * 0.6, 0.8, cos(yaw) * 0.6), yaw, TALISMAN_SPEED, 1.9, [from.stats.atk, power])
 
@@ -398,10 +482,20 @@ func _launch(arrow: Node3D, at: Vector3, yaw: float, speed: float, life: float, 
 	world.add_child(arrow)
 	arrows.append(arrow)
 
+# A blow into the ground: it hurts within radius of the spot, not only where the weapon passes.
+func slam(at: Vector3, radius: float, blow: Array) -> void:
+	sound.play("foe_swing", 0.7)
+	sound.play("hit2", 0.6)
+	shake = maxf(shake, 0.9)
+	burst("dust", at + Vector3.UP * 0.12, Color("cdb48c"), 18, 3.6 * radius)
+	if Vector2(at.x - player.position.x, at.z - player.position.z).length() < radius:
+		strike_hero(at, blow[0], blow[1])
+
 # --- lightning ------------------------------------------------------------------------
 
 # A seal marks the ground, then lightning strikes it. An empty blow is only for show.
-func seal(at: Vector3, delay: float, blow: Array) -> void:
+# With "quake" the ground is struck by a blow instead, and with "fire" by a burning arrow from the sky.
+func seal(at: Vector3, delay: float, blow: Array, kind := "", archer: Bandit = null) -> void:
 	var paint := ShaderMaterial.new()
 	paint.shader = OMEN
 	var ring := MeshInstance3D.new()
@@ -413,17 +507,36 @@ func seal(at: Vector3, delay: float, blow: Array) -> void:
 	# Seals never lie exactly in one plane, so overlapping ones do not flicker.
 	ring.position = Vector3(at.x, 0.03 + 0.004 * (seals.size() % 8), at.z)
 	world.add_child(ring)
-	seals.append({"node": ring, "paint": paint, "left": delay, "delay": delay, "blow": blow})
+	seals.append({"node": ring, "paint": paint, "left": delay, "delay": delay, "blow": blow, "kind": kind})
+	if archer:
+		# Hangs from the mark, so it is gone when the mark is.
+		var arrow := _fire_arrow(archer)
+		arrow.rotation.x = PI / 2
+		arrow.position.y = 40
+		ring.add_child(arrow)
 
 func _storm(delta: float) -> void:
 	for item: Dictionary in seals.duplicate():
 		item.left -= delta
 		item.paint.set_shader_parameter("fill", clampf(1.0 - item.left / item.delay, 0.0, 1.0))
+		if item.kind == "fire" and item.node.get_child_count() > 0:
+			item.node.get_child(0).position.y = 0.4 + maxf(0.0, item.left) * 24.0
 		if item.left > 0:
 			continue
 		var at: Vector3 = item.node.position
 		seals.erase(item)
 		item.node.queue_free()
+		if item.kind == "quake":
+			slam(at, SEAL_RADIUS, item.blow)
+			continue
+		if item.kind == "fire":
+			sound.play("fire")
+			burst("spark", at + Vector3.UP * 0.2, Color("ff9a3c"), 14, 4.0)
+			if Vector2(at.x - player.position.x, at.z - player.position.z).length() < SEAL_RADIUS:
+				strike_hero(at, item.blow[0], item.blow[1])
+			if blaze:
+				blaze.light(at, 1)
+			continue
 		_flash(at)
 		if item.blow and Vector2(at.x - player.position.x, at.z - player.position.z).length() < SEAL_RADIUS:
 			strike_hero(at, item.blow[0], item.blow[1])
@@ -501,6 +614,8 @@ func _fly(delta: float) -> void:
 			burst("dust", wall.position, Color("d8c08a"), 5, 1.2)
 		arrow.position = next
 		if hit or wall or life <= 0:
+			if arrow.has_meta("fuel") and blaze:
+				blaze.light(next, arrow.get_meta("fuel"))
 			arrows.erase(arrow)
 			arrow.queue_free()
 
@@ -517,12 +632,14 @@ func step(delta: float) -> void:
 	_swing(delta)
 	for foe: Bandit in foes.duplicate():
 		foe.step(delta, self)
-		if not foe.alive() and foe.clock > 1.7:
+		if not foe.alive() and foe.clock > foe.linger:
 			burst("dust", foe.position + Vector3.UP * 0.2, Color("dcc794"), 14, 1.6)
 			foes.erase(foe)
 			foe.queue_free()
 	_fly(delta)
 	_storm(delta)
+	if blaze:
+		_burn(delta)
 	if engaged and not cleared and not visual.down and (not boss.alive() if boss else living() == 0):
 		_win()
 
@@ -568,6 +685,20 @@ func rehearse(at: Vector3) -> void:
 	number(at, "0", Color.WHITE, 1.0)
 	seal(at, 0.5, [])
 	_flash(at)
+	if blaze:
+		blaze.light(at, 0)
+		blaze.light(at + Vector3.RIGHT * 2.0, 0)
+		blaze.patches[Blaze.patch(at)].age = Blaze.WARN + 1.0
+		blaze._draw_all()
+		var archer := Liao.new()
+		_place(archer, at + Vector3(1.6, 0, -2.0))
+		archer.mark_lane(0.5)
+		loose_fire(archer, at, [], 0)
+		seal(at, 0.5, [0, 0.0], "fire", archer)
+	if world.area == World.PASS:
+		var rider := LuBu.new()
+		_place(rider, at + Vector3(1.6, 0, -2.0))
+		rider.mark_lane(0.5)
 	if foes:
 		cast_talisman(foes[0], 0.0, 0.0)
 		loose(foes[0])

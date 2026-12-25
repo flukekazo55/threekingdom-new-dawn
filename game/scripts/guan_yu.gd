@@ -62,6 +62,7 @@ static var trail_paint := StandardMaterial3D.new()
 var samples: Array[Vector3] = []
 var ages: Array[float] = []
 var cloth: Array[ShaderMaterial] = []
+var drape: Figure.Drape
 var hem: Array[Vector3] = []
 var hem_speed: Array[Vector3] = []
 var pull: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
@@ -102,8 +103,8 @@ func _dress() -> void:
 	fabric.set_shader_parameter("pattern", PATTERN)
 	for mesh: MeshInstance3D in skeleton.find_children("*", "MeshInstance3D"):
 		mesh.material_override = fabric
-		mesh.extra_cull_margin = 0.3
-	cloth.append(fabric)
+		mesh.extra_cull_margin = 0.5
+	drape = Figure.Drape.new(skeleton, fabric)
 
 func reset_pose() -> void:
 	gait_phase = 0.0
@@ -207,8 +208,7 @@ func _blow_cloak(delta: float) -> void:
 	if delta <= 0:
 		return
 	if not cloak:
-		wind_phase += delta * 4.2
-		cloth[0].set_shader_parameter("phase", wind_phase)
+		drape.blow(delta, action == &"Dodge")
 		return
 	var bone := skeleton.get_bone_global_pose(cape) * skeleton.get_bone_global_rest(cape).affine_inverse()
 	var body := skeleton.global_transform * bone

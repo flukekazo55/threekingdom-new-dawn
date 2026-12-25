@@ -1,6 +1,6 @@
 """All music, written here for this game and played by recorded instruments (see sound_kit.py).
 
-.ai/venv/bin/python art/score.py [village field camp battle boss dragon film film_spear film_lance win lose alert]
+.ai/venv/bin/python art/score.py [village field camp hulao battle boss lubu chibi liao dragon film film_spear film_lance win lose alert]
 The home key is G# minor / B major because that is how the recorded zither was tuned.
 """
 import sys
@@ -110,7 +110,8 @@ class Piece(Track):
 
 CHORDS = {"G#m": ["G#2", "D#3", "B3", "D#4", "G#4"], "E": ["E2", "B2", "G#3", "E4", "G#4"], "B": ["B2", "F#3", "B3", "D#4", "F#4"],
           "F#": ["F#2", "C#3", "A#3", "C#4", "F#4"], "C#m": ["C#3", "G#3", "C#4", "E4", "G#4"], "D#m": ["D#3", "A#3", "D#4", "F#4", "A#4"],
-          "F#s": ["F#2", "C#3", "B3", "C#4", "F#4"], "G#5": ["G#2", "D#3", "G#3", "D#4", "G#4"]}
+          "F#s": ["F#2", "C#3", "B3", "C#4", "F#4"], "G#5": ["G#2", "D#3", "G#3", "D#4", "G#4"],
+          "A": ["A2", "E3", "C#4", "E4", "A4"]}
 
 
 def pads(p: Piece, at: float, beats: float, chord: str, gain: float, force: float = 0.4, top: bool = True) -> None:
@@ -216,6 +217,198 @@ def camp() -> np.ndarray:
     p.rise("swell", 40, 0.22)
     p.rise("roll", 47.9, 0.3)
     return p.mix(True, -20)
+
+
+# The army behind the gate: the half step above home (A over G#) is Dong Zhuo's, and nobody else's in the game.
+IRON = ["G#3:1.5 G#3:.5 D#4:2", "E4:1 D#4:1 A3:2", "G#3:1.5 G#3:.5 B3:1 D#4:1", "A3:1 F#3:1 G#3:2"]
+
+
+def hulao() -> np.ndarray:
+    """A slow march heard from outside the wall."""
+    p = Piece(76, 64)
+    chords = ["G#m", "G#m", "A", "G#m", "G#m", "E", "A", "G#m"] * 2
+    for i, chord in enumerate(chords):
+        at, near = i * 4, i >= 8
+        low, fifth, third, high, _ = [note(n) for n in CHORDS[chord]]
+        # boots: left, right, left, right
+        p.bar(at, "9...4...7...4.3.", "war", 0.95 if near else 0.75, room=0.6)
+        p.bar(at, "..2...2...2.3.22", "tick", 0.8)
+        for k in range(8):
+            p.play(SHORT["cellos"], at + k / 2, 1, low if k % 4 else low - 12 if low > 44 else low, 0.7 if k % 2 == 0 else 0.42, 0.3, 0.55, 0.4, False)
+        p.play(BASSES, at, 4, low - 12 if low > 44 else low, 0.85, 0.35, 0.5, 0.4)
+        p.play(SHIVER["violas"], at, 4, third, 0.34 if near else 0.26, 0, 0.45, 0.6)
+        if near:
+            p.play(CELLOS, at, 4, fifth, 0.6, 0.3, 0.55)
+            p.play(SHIVER["violins"], at, 4, high + 12, 0.26, -0.4, 0.4, 0.7)
+            p.bar(at, "9.......7.......", "bass", 0.5, room=0.5)
+    for i, part in enumerate(IRON):
+        p.line(BONES, i * 4 + 16, part, 0.42, 0.35, 0.6, -12, 0.75)
+        p.line(BONES, i * 4 + 48, part, 0.7, 0.35, 0.8, -12, 0.55)
+        p.line(TUBA, i * 4 + 48, part, 0.5, 0.4, 0.7, -24, 0.55)
+        p.line(HORNS, i * 4 + 48, part, 0.6, -0.25, 0.75, 0, 0.6)
+    # one traveller and a zither, in front of all that
+    for at, text in ((1, "D#5:.5 B4:.5 G#4:3"), (9, "A4:.5 G#4:.5 E4:3"), (33, "G#4:.5 B4:.5 D#5:1.5 B4:.5 G#4:2"), (41, "C#5:.5 A4:.5 G#4:3")):
+        p.line(ZITHER, at, text, 0.95, -0.3, 0.7, 0, 0.6, False, 4)
+    for at in (0, 32):
+        p.hit("gongsoft", at, 0.34, 0.6)
+    p.rise("swell", 32, 0.26)
+    p.rise("roll", 48, 0.35)
+    p.rise("swell", 64, 0.2)
+    return p.mix(True, -20)
+
+
+# Lu Bu: a call that leaps a whole octave at once and then bites.
+WARLORD = ["G#3:1.5 D#4:.5 G#4:2", "A4:1 G#4:.5 F#4:.5 D#4:2", "E4:1.5 F#4:.5 G#4:1 B4:1", "A4:3 G#4:1",
+           "C#5:1.5 B4:.5 A4:1 G#4:1", "B4:1.5 A4:.5 G#4:2", "F#4:1 E4:1 D#4:1 F#4:1", "G#4:4"]
+WARLORD_CHORDS = ["G#m", "A", "E", "A", "C#m", "E", "D#m", "G#m"]
+
+
+def lubu() -> np.ndarray:
+    """The duel: Red Hare gallops through all of it (long, short, short)."""
+    p = Piece(160, 128)
+    chords = ["G#5", "G#5", "A", "G#5"] + WARLORD_CHORDS + ["G#5", "A"] * 2 + WARLORD_CHORDS + ["E", "F#", "C#m", "D#m", "E", "F#", "A", "G#5"]
+    for i, chord in enumerate(chords):
+        at, still, big = i * 4, 12 <= i < 16, i >= 16
+        low, fifth, third, high, crown = [note(n) for n in CHORDS[chord]]
+        for beat in range(4):
+            for k, (late, hard) in enumerate(((0, 1), (0.5, 0.62), (0.75, 0.74))):
+                p.play(SHORT["cellos"], at + beat + late, 0.7, low + (12 if beat % 2 and k == 2 else 0), 0.95 * hard, 0.3, 0.85, 0.22, False, 0.004)
+                if i > 3 and not still:
+                    p.play(SHORT["violas"], at + beat + late, 0.6, (third, fifth, high)[(beat + k) % 3], 0.5 * hard, 0.05, 0.75, 0.25, False, 0.004)
+                if big:
+                    p.play(SHORT["violins"], at + beat + late, 0.6, (crown, high, high + 12)[(beat + k) % 3], 0.5 * hard, -0.4, 0.8, 0.25, False, 0.004)
+        # hooves on the drum, a hammer on one and three
+        p.bar(at, "9.57" * 4 if not still else "9.57....9.57....", "war", 1.15, room=0.35)
+        p.bar(at, "9.......8.......", "bass", 1.3, room=0.3)
+        p.bar(at, ["....8.......8...", "....8.......8.67"][i % 2], "stick", 1.35)
+        if i % 4 == 3:
+            p.bar(at + 2, "57687989", "tom", 1.15)
+        p.play(BASSES, at, 4, low if low < 45 else low - 12, 0.8, 0.35, 0.8, 0.25)
+        if i > 3 and not still:
+            for spot in (0, 2.5) if i % 2 else (0,):
+                p.play(STABS, at + spot, 0.9, low if low > 41 else low + 12, 0.55, 0.35, 0.85, 0.35, False)
+        if big:
+            pads(p, at, 4, chord, 0.55, 0.75, False)
+    for start in (16, 64):
+        for i, part in enumerate(WARLORD):
+            at, full = start + i * 4, start == 64
+            p.line(BONES, at, part, 1.0, 0.3, 0.9, -12, 0.4)
+            p.line(HORNS, at, part, 0.85, -0.25, 0.9, 0, 0.45)
+            if full:
+                p.line(VIOLINS, at, part, 0.75, -0.4, 0.85, 12, 0.45)
+                p.line(TUBA, at, part, 0.45, 0.4, 0.8, -24, 0.4)
+    # the last climb, step by step, back to the gallop alone
+    for i, part in enumerate(("E4:2 G#4:2", "F#4:2 A#4:2", "G#4:2 C#5:2", "A#4:2 D#5:2", "B4:2 E5:2", "C#5:2 F#5:2", "E5:1 D#5:1 C#5:1 A4:1", "G#4:4")):
+        p.line(HORNS, 96 + i * 4, part, 0.85, -0.25, 0.9, 0, 0.45)
+        p.line(VIOLINS, 96 + i * 4, part, 0.75, -0.4, 0.85, 12, 0.45)
+        p.line(BONES, 96 + i * 4, part, 0.7, 0.3, 0.85, -12, 0.4)
+    # steel on steel while the brass breathes
+    for at, text in ((48, "G#5:.25 F#5:.25 D#5:.25 C#5:.25 B4:.25 C#5:.25 D#5:.5 G#4:2"), (52, "A4:.25 C#5:.25 E5:.25 C#5:.25 A4:.5 G#4:2.5"),
+                     (56, "G#4:.25 B4:.25 D#5:.25 F#5:.25 G#5:.25 F#5:.25 D#5:.25 B4:.25 G#5:2"), (60, "C#5:.25 E5:.25 F#5:.25 G#5:.25 B5:.5 G#5:.5 D#5:2"),
+                     (8, "E5:.25 C#5:.25 A4:.25 C#5:.25 E5:.5 D#5:2.5")):
+        p.line(ZITHER, at, text, 1.0, -0.2, 0.95, 0, 0.35, False, 1.5)
+    for at in (0, 16, 64, 96):
+        p.hit("gong", at, 0.6, 0.4)
+        p.hit("clash", at, 0.5, 0.4)
+    for at in (32, 48, 80, 112, 124):
+        p.hit("clash", at, 0.34, 0.4)
+    for at in (16, 64, 96, 128):
+        p.rise("swellwood", at, 0.42)
+    p.gliss("glissup", 64, 0.4)
+    return p.mix(True, -17)
+
+
+def chibi() -> np.ndarray:
+    """The river at midnight: oars in the drums, water in the cellos, fire in the violins."""
+    p = Piece(88, 64)
+    chords = ["G#m", "E", "C#m", "D#m", "G#m", "E", "F#", "G#5"] * 2
+    for i, chord in enumerate(chords):
+        at, near = i * 4, i >= 8
+        low, fifth, third, high, crown = [note(n) for n in CHORDS[chord]]
+        # a long pull and the lift of the blades
+        p.bar(at, "9.....4.7...3.5.", "war", 0.95 if near else 0.75, room=0.55)
+        p.bar(at, "....5.......5.35", "tick", 0.8)
+        if near:
+            p.bar(at, "9.......7..5....", "bass", 0.6, room=0.5)
+            p.bar(at, "..6...6...6...67", "stick", 0.7)
+        for k, midi in enumerate([low, fifth, third, fifth, high, fifth, third, fifth] * 2):
+            p.play(SHORT["cellos"], at + k / 4, 0.6, midi if midi < 64 else midi - 12, 0.62 if k % 4 == 0 else 0.4, 0.3, 0.5, 0.4, False)
+        pads(p, at, 4, chord, 0.72 if near else 0.6, 0.55 if near else 0.4, False)
+        p.play(SHIVER["violins"], at, 4, crown + (12 if i % 4 == 3 else 0), 0.3 if near else 0.2, -0.4, 0.45, 0.7)
+        if near:
+            p.play(SHIVER["violas"], at, 4, third, 0.3, 0.1, 0.5, 0.6)
+    for i, part in enumerate(THEME):
+        p.line(FLUTE, i * 8 + 1, part, 0.42 if i < 2 else 0.3, 0.25, 0.55, 0, 0.75)
+        p.line(HORNS, i * 8 + 32, part, 0.62, -0.25, 0.75, -12, 0.6)
+        p.line(BONES, i * 8 + 32, part, 0.45, 0.35, 0.7, -12, 0.6)
+    for at, text in ((6, "B4:.25 D#5:.25 F#5:.25 G#5:2"), (14, "F#5:.25 D#5:.25 C#5:.25 A#4:2"), (22, "G#4:.25 B4:.25 C#5:.25 E5:2"), (30, "D#5:.5 G#4:1.5"),
+                     (38, "G#5:.25 F#5:.25 D#5:.25 B4:2"), (54, "C#5:.25 D#5:.25 F#5:.25 A#5:2")):
+        p.line(ZITHER, at, text, 0.9, -0.3, 0.75, 0, 0.55, False, 3)
+    p.hit("gongsoft", 0, 0.36, 0.6)
+    p.hit("gong", 32, 0.4, 0.5)
+    p.rise("swell", 32, 0.3)
+    p.rise("swellwood", 64, 0.22)
+    p.rise("roll", 64, 0.3)
+    return p.mix(True, -20)
+
+
+# Zhang Liao: one note held like a drawn string, struck again and again, and then it flies.
+ARCHER = ["D#4:.5 D#4:.5 D#4:1 G#4:2", "F#4:.5 F#4:.5 F#4:1 B4:2", "C#5:1.5 B4:.5 G#4:1 F#4:1", "D#4:1 F#4:1 G#4:2",
+          "G#4:.5 G#4:.5 G#4:1 C#5:2", "B4:.5 B4:.5 B4:1 D#5:2", "E5:1.5 D#5:.5 C#5:1 B4:1", "A#4:1 F#4:1 G#4:2"]
+ARCHER_CHORDS = ["G#m", "B", "C#m", "G#m", "C#m", "B", "E", "F#"]
+
+
+def liao() -> np.ndarray:
+    """The duel on the burning deck, in fast sixes: short strings like arrows, brass that answers."""
+    p = Piece(144, 128)
+    chords = ["G#5", "G#5", "E", "F#"] + ARCHER_CHORDS + ["C#m", "G#m", "E", "D#m"] + ARCHER_CHORDS + ["E", "F#", "G#m", "B", "E", "F#", "C#m", "D#m"]
+    for i, chord in enumerate(chords):
+        at, still, big = i * 4, 12 <= i < 16, i >= 16
+        low, fifth, third, high, crown = [note(n) for n in CHORDS[chord]]
+        for k in range(12):
+            hard = 1 if k % 3 == 0 else 0.6
+            p.play(SHORT["cellos"], at + k / 3, 0.5, low + (12 if k % 6 == 5 else 0), 0.9 * hard, 0.3, 0.85, 0.22, False, 0.004)
+            if i > 3 and not still:
+                p.play(SHORT["violas"], at + k / 3, 0.5, (third, fifth, high)[k % 3], 0.5 * hard, 0.05, 0.75, 0.25, False, 0.004)
+            if big or i == 3:
+                p.play(SHORT["violins"], at + k / 3, 0.5, (high, crown, high + 12)[k % 3], 0.5 * hard, -0.4, 0.8, 0.25, False, 0.004)
+        third_step = 1 / 3
+        p.bar(at, "9.5 7.. 9.5 757" if not still else "9.. ..5 7.. ...", "war", 1.15, third_step, 0.35)
+        p.bar(at, "9.. ... 8.. ...", "bass", 1.3, third_step, 0.3)
+        p.bar(at, ["... 8.. ... 8..", "... 8.. ... 8.7"][i % 2], "stick", 1.3, third_step)
+        if i % 4 == 3:
+            p.bar(at + 2, "567 899", "tom", 1.15, third_step)
+        p.play(BASSES, at, 4, low if low < 45 else low - 12, 0.8, 0.35, 0.8, 0.25)
+        if i > 3 and not still:
+            p.play(STABS, at, 0.8, low if low > 41 else low + 12, 0.5, 0.35, 0.85, 0.35, False)
+        if big:
+            pads(p, at, 4, chord, 0.52, 0.75, False)
+    for start in (16, 64):
+        for i, part in enumerate(ARCHER):
+            at, full = start + i * 4, start == 64
+            p.line(HORNS, at, part, 1.0, -0.25, 0.9, 0, 0.45)
+            p.line(BONES, at, part, 0.75, 0.3, 0.85, -12, 0.4)
+            if full:
+                p.line(VIOLINS, at, part, 0.75, -0.4, 0.85, 12, 0.45)
+                p.line(TUBA, at, part, 0.45, 0.4, 0.8, -24, 0.4)
+    # the string is drawn while everything else holds its breath
+    for at, text in ((48, "C#5:1 E5:1 G#5:2"), (52, "D#5:1 B4:1 G#4:2"), (56, "E5:1 G#5:1 B5:2"), (60, "A#5:.5 G#5:.5 F#5:.5 D#5:.5 A#4:2")):
+        p.line(ZITHER, at, text, 1.0, -0.2, 0.95, 0, 0.4, False, 2)
+        p.line(FLUTE, at, text, 0.42, 0.25, 0.7, 0, 0.5)
+    for i, part in enumerate(("G#4:2 B4:2", "A#4:2 C#5:2", "B4:2 D#5:2", "D#5:1 F#5:1 D#5:2", "E5:2 G#5:2", "F#5:2 A#5:2", "G#5:1 E5:1 C#5:2", "D#5:1 A#4:1 F#4:1 A#4:1")):
+        p.line(VIOLINS, 96 + i * 4, part, 0.85, -0.4, 0.9, 0, 0.45)
+        p.line(HORNS, 96 + i * 4, part, 0.85, -0.25, 0.9, -12, 0.45)
+        p.line(BONES, 96 + i * 4, part, 0.6, 0.3, 0.85, -24, 0.4)
+    for at in (0, 16, 64, 96):
+        p.hit("gong", at, 0.55, 0.4)
+        p.hit("clash", at, 0.5, 0.4)
+    for at in (32, 48, 80, 112):
+        p.hit("clash", at, 0.34, 0.4)
+    for at in (16, 64, 96, 128):
+        p.rise("swellwood", at, 0.42)
+    p.gliss("glissup", 64, 0.4)
+    p.gliss("glissdown", 48, 0.3)
+    return p.mix(True, -17)
 
 
 def battle() -> np.ndarray:
@@ -429,12 +622,13 @@ def boss() -> np.ndarray:
     return limit(x * 10 ** ((-17 - loudness(x)) / 20))
 
 
-LENGTHS = {"village": 64 * 60 / 76, "field": 50, "camp": 48, "battle": 112 * 60 / 138}
+LENGTHS = {"village": 64 * 60 / 76, "field": 50, "camp": 48, "battle": 112 * 60 / 138, "hulao": 64 * 60 / 76, "lubu": 48, "chibi": 64 * 60 / 88, "liao": 128 * 60 / 144}
 if __name__ == "__main__":
-    for name in sys.argv[1:] or ["village", "field", "camp", "battle", "boss", "dragon", "film", "film_spear", "film_lance", "win", "lose", "alert"]:
+    for name in sys.argv[1:] or ["village", "field", "camp", "hulao", "battle", "boss", "lubu", "chibi", "liao", "dragon", "film", "film_spear", "film_lance", "win", "lose", "alert"]:
         x = globals()[name]()
         if name in LENGTHS:
             assert abs(len(x) / RATE - LENGTHS[name]) < 0.001
         assert np.abs(x).max() <= 0.81, name
-        save(x, ("music_" if name not in ("film", "film_spear", "film_lance", "win", "lose", "alert") else "") + name + ".ogg", 4)
+        # Chapters that are downloaded apart bring their own music along.
+        save(x, ("../hulao/" if name in ("hulao", "lubu") else "../chibi/" if name in ("chibi", "liao") else "") + ("music_" if name not in ("film", "film_spear", "film_lance", "win", "lose", "alert") else "") + name + ".ogg", 4)
         print(f"{name}: {len(x) / RATE:.2f} s, {loudness(x):.1f} LUFS, peak {np.abs(x).max():.2f}")

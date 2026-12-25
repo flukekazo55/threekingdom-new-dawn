@@ -231,7 +231,7 @@ def body(p):
             u, v = (i+.5+.5*(j%2))/6, .06+.165*j
             c = [plate(u+du*.105,v+dv,.007+.012*(dv > .1)) for du,dv in [(-1,0),(1,0),(1,.1),(.62,.18),(0,.235),(-.62,.18),(-1,.1)]]
             m = plate(u,v+.1,.021)
-            p.add([m,*c],[(0,1+k,1+(k+1)%7) for k in range(7)],lambda q,_:LIGHT if q == 0 else GOLD*(.82 if q in (1,2) else 1.05),p.torso,metal=.5,flutter=.12)
+            p.add([m,*c],[(0,1+k,1+(k+1)%7) for k in range(7)],lambda q,_:LIGHT if q == 0 else GOLD*(.82 if q in (1,2) else 1.05),p.torso,metal=.5,flutter=loose)
     cord(plate,[(0,v) for v in span(0,1,5)]+[(u,1) for u in span(.12,1,7)]+[(1,v) for v in span(.8,0,4)],.0115,GOLD,.012,7)
     # Broad cream waist guard between two gold bands.
     p.lathe([(y,p.row(y)[0]+o,p.row(y)[1]+o,p.row(y)[2]) for y,o in [(.462,.0),(.466,.03),(.5,.036),(.56,.034),(.612,.03),(.617,0)]],LINEN,p.torso,30,2.3,cell=WEAVE,shade=.12)

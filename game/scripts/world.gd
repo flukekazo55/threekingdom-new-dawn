@@ -3,23 +3,31 @@ extends Node3D
 const Scenery = preload("res://scripts/scenery.gd")
 const Figure = preload("res://scripts/figure.gd")
 const Street = preload("res://scripts/street.gd")
+const Pack = preload("res://scripts/pack.gd")
 const GROUND := preload("res://shaders/ground.gdshader")
 const SKY := preload("res://shaders/sky.gdshader")
 const CONTACT := preload("res://shaders/contact.gdshader")
 const DRIFT := preload("res://shaders/drift.gdshader")
 const WATER := preload("res://shaders/water.gdshader")
+const RIVER_WATER := preload("res://shaders/river.gdshader")
 const FLAME := preload("res://shaders/flame.gdshader")
 const KEEPER := Vector3(-1.44, 0, 1.69)
 const KEEPER_YAW := 0.43
 const WELL := Vector3(-2.98, 0, 1.0)
 const CART := Vector3(0.87, 0.52, -0.93)
 const GATE_Z := 9.0
-enum {VILLAGE, FIELD, CAMP}
-const NAMES := ["เมืองชิงหลิว", "ทุ่งต้นอ้อ", "ค่ายโพกผ้าเหลือง"]
-# Where each gate leads. The key is the side of the area it stands on.
-const ROADS := [{-1: FIELD}, {1: VILLAGE, -1: CAMP}, {1: FIELD}]
+enum {VILLAGE, FIELD, CAMP, PASS, RIVER}
+const NAMES := ["เมืองชิงหลิว", "ทุ่งต้นอ้อ", "ค่ายโพกผ้าเหลือง", "ด่านเฮาโลก๋วน", "ผาแดง"]
+# Where each gate leads. The key is the side of the area it stands on. The keeper sends the hero to the pass and to the river.
+const ROADS := [{-1: FIELD}, {1: VILLAGE, -1: CAMP}, {1: FIELD}, {1: VILLAGE}, {1: VILLAGE}]
 const BOSS := Vector3(0, 0.02, -3.4)
+# Lu Bu waits before the gate of the pass, Zhang Liao before the castle of the flagship.
+const RIDER := Vector3(0, 0.02, -6.2)
 const FIRES := [Vector3(-5.4, 0, -4.6), Vector3(5.4, 0, -4.6), Vector3(-6.6, 0, 3.6), Vector3(6.6, 0, 3.6)]
+const TORCHES := [Vector3(-2.9, 0, -8.6), Vector3(2.9, 0, -8.6), Vector3(-9.6, 0, -5.4), Vector3(9.6, 0, -5.4), Vector3(-10.4, 0, 2.6), Vector3(10.4, 0, 2.6)]
+const BRAZIERS := [Vector3(-5.2, 0, -9.0), Vector3(5.2, 0, -9.0), Vector3(-13.0, 0, 0.0), Vector3(13.0, 0, 0.0), Vector3(-6.4, 0, 9.2), Vector3(6.4, 0, 9.2)]
+# How far the river lies below the deck, as in art/ships.py.
+const TIDE := -1.7
 const PEACHES := [Vector3(-4.82, 0, 6.2), Vector3(-4.28, 0, -6.51)]
 
 # Sights outside the fences: piece, x, z, yaw, size.
@@ -38,6 +46,9 @@ const LANDMARKS := [
 		["Cottage", 9, 36, 200, 1.2],
 		["Crag", -12, -46, 20, 1.5], ["Crag", 2, -54, 70, 1.8], ["Crag", 17, -47, 130, 1.4], ["Crag", 50, -22, 10, 1.4], ["Crag", 54, 16, 70, 1.6],
 		["Crag", -50, -18, 90, 1.5], ["Crag", -55, 12, 200, 1.7], ["Crag", -26, 54, 30, 1.4], ["Crag", 38, 50, 10, 1.3]],
+	[["Crag", -13, -31, 20, 1.5], ["Crag", 15, -33, 130, 1.6], ["Crag", 0, -52, 70, 2.2], ["Crag", -30, -40, 200, 1.9], ["Crag", 34, -42, 10, 1.9],
+		["Crag", -27, -12, 90, 1.5], ["Crag", -29, 8, 160, 1.7], ["Crag", 27, -8, 70, 1.6], ["Crag", 30, 12, 250, 1.6], ["Crag", 56, -14, 10, 1.6], ["Crag", -55, -10, 40, 1.7],
+		["Crag", -21, 30, 30, 1.4], ["Crag", 23, 33, 250, 1.5], ["Crag", -40, 44, 10, 1.6], ["Crag", 46, 40, 70, 1.5]],
 ]
 
 var area := VILLAGE
@@ -62,16 +73,27 @@ func load_area(place: int) -> void:
 	for node in get_children():
 		node.free()
 	area = place
+	if area == PASS and not art.meshes.has("PassGate"):
+		art.learn(Pack.scene("res://assets/hulao/pass.glb"))
+	if area == RIVER and not art.meshes.has("Deck"):
+		art.learn(Pack.scene("res://assets/chibi/ships.glb"))
 	bar = null
 	keeper = null
 	street = null
-	rng.seed = [43, 127, 311][area]
+	rng.seed = [43, 127, 311, 509, 907][area]
 	copse.seed = rng.seed
 	copse.frequency = 0.045
 	_solid(Vector3(0, -0.25, 0), Vector3(28, 0.5, 20), false)
 	for side: int in [-1, 1]:
 		_solid(Vector3(side * 14.1, 1, 0), Vector3(0.2, 2, 20), false)
 		_solid(Vector3(0, 1, side * 10.1), Vector3(28, 2, 0.2), false)
+	if area == RIVER:
+		_heaven()
+		_river()
+		_deck()
+		_finish()
+		return
+	for side: int in [-1, 1]:
 		_fence(Vector3(14 * side, 0, 0), 20, true)
 		if ROADS[area].has(side):
 			for half: int in [-1, 1]:
@@ -91,6 +113,8 @@ func load_area(place: int) -> void:
 			_field()
 		CAMP:
 			_camp()
+		PASS:
+			_pass()
 	_meadow()
 	art.build(self)
 	_finish()
@@ -142,6 +166,8 @@ func height(x: float, z: float) -> float:
 		mound = 0.95 * pow(maxf(0.0, 1.0 - r), 1.5)
 	var beyond := maxf(absf(x) - 14.8, absf(z) - 12.0)
 	var hills := smoothstep(0.0, 26.0, beyond) * smoothstep(3.0, 15.0, absf(x - stray(z)))
+	if area == PASS:
+		hills *= 1.6
 	return mound + hills * (4.6 + 2.6 * sin(x * 0.13 + 1.0) * cos(z * 0.11) + 1.3 * sin(z * 0.23 + x * 0.09) + 4.0 * smoothstep(20.0, 52.0, beyond))
 
 # Height of the land as drawn. Far out its triangles are metres wide and cut the corners off height().
@@ -188,14 +214,17 @@ func _backdrop() -> void:
 				land.add_index(j * n + i + corner)
 	var soil := Scenery.paint(GROUND)
 	soil.set_shader_parameter("paved", area == VILLAGE)
-	soil.set_shader_parameter("trampled", 1.0 if area == CAMP else 0.0)
+	soil.set_shader_parameter("trampled", 1.0 if area in [CAMP, PASS] else 0.0)
+	soil.set_shader_parameter("barren", 1.0 if area == PASS else 0.0)
 	soil.set_shader_parameter("roads", Vector2(1 if ROADS[area].has(-1) else 0, 1 if ROADS[area].has(1) else 0))
 	var ground := MeshInstance3D.new()
 	ground.mesh = land.commit()
 	ground.material_override = soil
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ground)
+	_heaven()
 
+func _heaven() -> void:
 	sky = Scenery.paint(SKY)
 	var dome := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
@@ -227,7 +256,7 @@ func _wilds() -> void:
 			if spot.distance_to(Vector2(x, z)) < room:
 				return false
 		return true
-	var kinds: Array = [["FarTree", "FarTree", "Bamboo"], ["FarTree", "FarTree", "Pine"], ["Pine", "Pine", "FarTree"]][area]
+	var kinds: Array = [["FarTree", "FarTree", "Bamboo"], ["FarTree", "FarTree", "Pine"], ["Pine", "Pine", "FarTree"], ["Pine", "Pine", "Pine"]][area]
 	# Woods: single trees with undergrowth nearby, whole stands of them on the far slopes.
 	for i in 420:
 		var x := dice.randf_range(-38, 38)
@@ -278,7 +307,7 @@ func _road() -> void:
 				var shade := rng.randf_range(0.82, 1.02)
 				art.put("Slab%d" % rng.randi_range(0, 3), Vector3(x, -0.002 - rng.randf() * 0.006, z), rng.randf_range(-1.5, 1.5) + 180 * (row % 2), Vector3.ONE, Color(shade, shade * rng.randf_range(0.96, 1.0), shade * rng.randf_range(0.88, 1.0)))
 		for side: int in [-1, 1]:
-			if rng.randf() < 0.7 and area != CAMP:
+			if rng.randf() < 0.7 and area not in [CAMP, PASS]:
 				var s := rng.randf_range(0.5, 1.25)
 				art.put("Pebble", Vector3(bend(z) + side * rng.randf_range(2.1, 2.5), 0.01, z), rng.randf() * 360, Vector3(s, s * 0.8, s))
 
@@ -288,12 +317,13 @@ func _meadow() -> void:
 		var at := Vector3(rng.randf_range(-17, 17), 0, rng.randf_range(-12, 12))
 		if absf(at.x - bend(at.z)) < 2.2 or _covered(at):
 			continue
-		if area == CAMP and Vector2(at.x * 0.72, at.z).length() < 6.4:
+		if area in [CAMP, PASS] and Vector2(at.x * 0.72, at.z).length() < 6.4:
 			continue
 		at.y = height(at.x, at.z) - 0.02
 		var s := rng.randf_range(0.7, 1.35)
 		var dry := rng.randf_range(0.8, 1.05)
-		art.put("Grass" if i % 17 else "Flower", at, rng.randf() * 360, Vector3(s, s * rng.randf_range(0.8, 1.25), s), Color(dry, 0.92, 0.85) if i % 17 else Color.WHITE)
+		var straw := Color(1.2, 0.86, 0.6) if area == PASS else Color(dry, 0.92, 0.85)
+		art.put("Grass" if i % 17 else "Flower", at, rng.randf() * 360, Vector3(s, s * rng.randf_range(0.8, 1.25), s), straw if i % 17 else Color.WHITE)
 
 func _covered(at: Vector3) -> bool:
 	for item: Array in shades:
@@ -348,6 +378,21 @@ func _tree(piece: String, at: Vector3, size: float) -> void:
 func _fence(at: Vector3, length: float, along_z: bool) -> void:
 	var axis := Vector3.BACK if along_z else Vector3.RIGHT
 	var n := roundi(length / 1.55)
+	if area == PASS and along_z:
+		for i in 5:
+			var size := rng.randf_range(0.92, 1.12)
+			art.put("Cliff", Vector3(at.x * 1.16, 0, (i - 2) * 6.6), -90 * signf(at.x), Vector3(1, size * rng.randf_range(0.95, 1.25), size))
+		_solid(at + Vector3.UP * 3, Vector3(0.3, 6, 24))
+		return
+	if area == PASS and at.z < 0:
+		art.put("PassGate", at + Vector3(0, 0, -1.5))
+		for side: int in [-1, 1]:
+			for i in 3:
+				art.put("PassWall", at + Vector3(side * (7.8 + 4 * i), 0, -1.5), 180 if side > 0 else 0)
+				art.put("Pennant", at + Vector3(side * (7.8 + 4 * i), 4.8, -0.6), 0, Vector3.ONE * 1.35)
+		_solid(at + Vector3(0, 3, -0.2), Vector3(length, 6, 0.4))
+		_shade(at + Vector3(0, 0, -0.9), Vector2(length, 2.2), 0.5)
+		return
 	# The camera looks north, so the side behind it keeps a low fence it can see over.
 	if area == CAMP and (along_z or at.z < 0):
 		for i in n:
@@ -518,20 +563,114 @@ func _camp() -> void:
 		art.put("Brazier", at)
 		_solid(at + Vector3.UP * 0.5, Vector3(0.55, 1, 0.55), false)
 		_shade(at, Vector2.ONE * 0.4, 0.5)
-		flames.append([Transform3D(Basis.from_scale(Vector3(0.95, 1.25, 1)), at + Vector3.UP * 0.86), Color.WHITE, Color(rng.randf(), 0, 0, 0)])
-		for i in 3:
-			drifts.append([Transform3D(Basis(), at + Vector3.UP * 1.7), Color.WHITE, Color(i / 3.0 + rng.randf() * 0.2, 0.22, 0, 0.2)])
+		_fire(at + Vector3.UP * 0.86, Vector3(0.95, 1.25, 1))
 	# Only the pair by the altar casts real light; the rest glow by shader.
 	for at: Vector3 in [FIRES[0], FIRES[1]]:
-		var lamp := OmniLight3D.new()
-		lamp.light_color = Color("ff9440")
-		lamp.light_energy = 2.2
-		lamp.omni_range = 6.5
-		lamp.position = at + Vector3.UP * 1.5
-		add_child(lamp)
+		_lamp(at + Vector3.UP * 1.5)
 	for item: Array in [["Drum", -4.6, -6.9, 0.8], ["Drum", 4.6, -6.9, 0.8], ["Crate", -8.2, -7.6, 0.55], ["Barrel", 8.1, -7.4, 0.45], ["Sacks", 8.8, 3.2, 0.7],
 			["Crate", -8.4, 3.4, 0.55], ["Hay", 12.3, 3.8, 0.9], ["Hay", -12.4, -2.7, 0.9], ["Jar", 7.6, -7.9, 0.45]]:
 		_prop(item[0], Vector3(item[1], 0, item[2]), 1.0, item[3])
+
+# The yard before Hulao Pass, open in the middle like the camp.
+func _pass() -> void:
+	for x: float in [-1, 1]:
+		_banner("BannerDong", Vector3(x * 4.6, 0, -8.5))
+		_banner("BannerDong", Vector3(x * 7.4, 0, -8.2))
+		_banner("BannerDong", Vector3(x * 11.7, 0, -1.6))
+		_banner("BannerDong", Vector3(x * 11.4, 0, 5.8))
+		_solid(Vector3(x * 3.7, 2, -9.0), Vector3(3.6, 4, 1.6))
+	for at: Vector3 in TORCHES:
+		art.put("Torch", at, rng.randf() * 360)
+		_solid(at + Vector3.UP * 0.8, Vector3(0.4, 1.6, 0.4), false)
+		_shade(at, Vector2.ONE * 0.3, 0.45)
+		_fire(at + Vector3.UP * 1.88, Vector3(0.62, 0.95, 1))
+	_lamp(TORCHES[0] + Vector3.UP * 2.1)
+	_lamp(TORCHES[1] + Vector3.UP * 2.1)
+	for item: Array in [["Drum", -6.0, -8.5, 0.8], ["Drum", 6.0, -8.5, 0.8], ["Crate", -11.4, -7.6, 0.55], ["Crate", -10.7, -8.0, 0.55], ["Barrel", 11.2, -7.8, 0.45],
+			["Sacks", 12.0, 2.8, 0.7], ["Barrel", -12.0, 1.4, 0.45], ["Hay", 12.2, -5.0, 0.9], ["Hay", -11.9, 6.9, 0.9], ["Jar", 10.4, -8.1, 0.45]]:
+		_prop(item[0], Vector3(item[1], 0, item[2]), 1.0, item[3])
+	for i in 9:
+		var rock := Vector3((9.4 + (i * 1.7) - floorf(i * 1.7 / 3.4) * 3.4) * (1 if i % 2 else -1), 0.03, -6.5 + i * 1.75)
+		art.put("Boulder", rock, i * 77, Vector3.ONE * (0.8 + 0.35 * (i % 3)))
+
+# --- Red Cliffs ---------------------------------------------------------------
+
+# Everything around the flagship is only looked at: water, the chained fleet, burning ships and the red cliffs.
+func _river() -> void:
+	var sheet := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE * 184
+	sheet.mesh = plane
+	sheet.material_override = Scenery.paint(RIVER_WATER)
+	sheet.position.y = TIDE
+	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(sheet)
+	# x, z, yaw, size, and whether it burns already.
+	for ship: Array in [[-21.0, -9.0, 5, 1.0, false], [21.0, -10.0, -4, 1.0, false], [-21.6, 11.0, -3, 1.0, false], [21.4, 10.0, 6, 1.0, true],
+			[-15.0, -33.0, 62, 1.0, true], [14.0, -36.0, -66, 1.05, false], [-41.0, -16.0, 24, 1.1, true], [42.0, -20.0, -30, 1.1, true],
+			[-39.0, 22.0, 160, 1.0, false], [40.0, 26.0, 200, 1.0, true], [2.0, 44.0, 95, 1.1, true], [-26.0, 46.0, 120, 1.0, false], [0.0, -58.0, 90, 1.2, true]]:
+		var at := Vector3(ship[0], TIDE, ship[1])
+		art.put("Warship", at, ship[2], Vector3.ONE * float(ship[3]), Color(0.7, 0.62, 0.62) if ship[4] else Color.WHITE)
+		if ship[4]:
+			var along := Vector3.BACK.rotated(Vector3.UP, deg_to_rad(ship[2]))
+			for i in 7:
+				_fire(at + along * (i * 2.3 - 7.0) + Vector3(rng.randf_range(-0.8, 0.8), 2.0 + 0.9 * (i % 3), 0), Vector3(3.2, 4.6, 1) * rng.randf_range(0.7, 1.15))
+	for rock: Array in [[-52, -44, 20, 4.2], [-34, -66, 130, 4.6], [-10, -78, 70, 4.4], [24, -74, 10, 4.8], [50, -52, 200, 4.4], [70, -26, 90, 4.2], [-72, -14, 40, 4.4],
+			[-70, 24, 250, 3.8], [72, 14, 160, 4.0], [60, 48, 30, 3.8], [-52, 56, 110, 3.8], [24, 76, 70, 3.6], [-14, 78, 200, 3.4]]:
+		art.put("Crag", Vector3(rock[0], TIDE - 1.2, rock[1]), rock[2], Vector3.ONE * float(rock[3]) * Vector3(1, 1.25, 1), Color(1.0, 0.33, 0.2))
+	art.build(self, Scenery.WILD_PLOT)
+
+func _deck() -> void:
+	for i in 8:
+		for j in 6:
+			art.put("Deck", Vector3(-14 + 4 * i, 0, -10 + 4 * j), 180 * ((i + j) % 2))
+	for i in 7:
+		art.put("Bulwark", Vector3(-12 + 4 * i, 0, -10.3))
+		if i != 3:
+			art.put("Bulwark", Vector3(-12 + 4 * i, 0, 10.3), 180)
+	for j in 5:
+		for side: int in [-1, 1]:
+			art.put("Bulwark", Vector3(14.3 * side, 0, -8 + 4 * j), -90 * side)
+	# The rails beside the gangway.
+	for side: int in [-1, 1]:
+		_solid(Vector3(8.0 * side, 0.5, 10.0), Vector3(12.4, 1, 0.3), false)
+		art.put("Chain", Vector3(16.6 * side, 0.2, -4.0))
+		art.put("Chain", Vector3(16.6 * side, 0.2, 5.0))
+		art.put("Mast", Vector3(10.6 * side, 0, -8.0))
+		_solid(Vector3(10.6 * side, 2, -8.0), Vector3(0.6, 4, 0.6))
+		_shade(Vector3(10.6 * side, 0, -8.0), Vector2.ONE * 0.6, 0.5)
+		_banner("BannerCao", Vector3(3.0 * side, 0, -9.2))
+		_banner("BannerCao", Vector3(13.3 * side, 0, 5.6))
+	art.put("Castle", Vector3(0, 0, -10.4))
+	_solid(Vector3(0, 2, -10.5), Vector3(11.8, 4, 0.8))
+	_shade(Vector3(0, 0, -10.2), Vector2(12, 0.6), 0.5)
+	art.put("Gangway", Vector3(0, 0, 12.6))
+	art.put("Skiff", Vector3(0.4, TIDE, 18.2), 180)
+	for at: Vector3 in BRAZIERS:
+		art.put("Brazier", at)
+		_solid(at + Vector3.UP * 0.5, Vector3(0.55, 1, 0.55), false)
+		_shade(at, Vector2.ONE * 0.4, 0.5)
+		_fire(at + Vector3.UP * 0.86, Vector3(0.95, 1.25, 1))
+	for at: Vector3 in [BRAZIERS[0], BRAZIERS[1]]:
+		_lamp(at + Vector3.UP * 1.5)
+	for item: Array in [["Drum", -7.4, -9.1, 0.8], ["Drum", 7.4, -9.1, 0.8], ["Crate", -13.0, -6.4, 0.55], ["Crate", -13.1, -5.7, 0.55], ["Barrel", 13.1, -6.2, 0.45],
+			["Barrel", 13.0, -5.5, 0.45], ["Sacks", 13.0, 8.6, 0.7], ["Crate", -13.0, 8.8, 0.55], ["Jar", -12.4, 9.2, 0.45], ["Barrel", 9.6, 9.3, 0.45]]:
+		_prop(item[0], Vector3(item[1], 0, item[2]), 1.0, item[3])
+	art.build(self)
+
+# A flame and its smoke. size is the width and height of the flame.
+func _fire(at: Vector3, size: Vector3) -> void:
+	flames.append([Transform3D(Basis.from_scale(size), at), Color.WHITE, Color(rng.randf(), 0, 0, 0)])
+	for i in 3:
+		drifts.append([Transform3D(Basis(), at + Vector3.UP * 0.84), Color.WHITE, Color(i / 3.0 + rng.randf() * 0.2, 0.22, 0, 0.2)])
+
+func _lamp(at: Vector3) -> void:
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color("ff9440")
+	lamp.light_energy = 2.2
+	lamp.omni_range = 6.5
+	lamp.position = at
+	add_child(lamp)
 
 func _process(delta: float) -> void:
 	if keeper:

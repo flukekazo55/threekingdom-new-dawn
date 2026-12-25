@@ -151,6 +151,31 @@ func _check_controls() -> void:
 	_press(&"pause_game")
 	await _frames(2)
 
+# Everybody else's clothes: they stir at rest, trail a runner, lag in a turn and stay close in a roll.
+func _check_drape() -> void:
+	var person: Node3D = game.world.keeper
+	var drape: RefCounted = preload("res://scripts/drape.gd").new(person.bones, person.fabric)
+	var home := person.transform
+	var phase: float = drape.phase
+	for i in 60:
+		drape.blow(1.0 / 60.0)
+	var still: Vector3 = person.fabric.get_shader_parameter("drift")
+	_check(drape.phase != phase and still.length() > 0.005 and still.length() < 0.25, "Clothes stir in the breeze at rest")
+	for i in 60:
+		person.translate_object_local(Vector3(0, 0, 0.09))
+		drape.blow(1.0 / 60.0)
+	_check(person.fabric.get_shader_parameter("drift").z < -0.2, "Clothes trail behind a runner")
+	drape.blow(1.0 / 60.0, true)
+	_check(person.fabric.get_shader_parameter("drift").length() < 0.1 and person.fabric.get_shader_parameter("twist") == 0.0, "Clothes stay close in a roll")
+	person.transform = home
+	for i in 90:
+		drape.blow(1.0 / 60.0)
+	for i in 8:
+		person.rotate_y(0.15)
+		drape.blow(1.0 / 60.0)
+	_check(absf(person.fabric.get_shader_parameter("twist")) > 0.3, "Clothes lag behind a turn")
+	person.transform = home
+
 func _check_cloak() -> void:
 	var fabric := hero.cloth[0]
 	_check(hero.cloth.size() == 2 and hero.cloak.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2] != null, "Cloak carries its flow map")
@@ -361,6 +386,7 @@ func _run() -> void:
 	_check(hero.action == &"Attack", "Input after cutscene")
 	await _frames(120)
 	await _check_faces()
+	_check_drape()
 	await _check_cloak()
 	await _check_zhang_fei()
 	await _check_zhao_yun()
@@ -391,7 +417,7 @@ func _check_zhang_fei() -> void:
 	_check(game.player.find_children("*", "Skeleton3D", true, false).size() == 1, "Only one general stands there")
 	_check(hud.stats.text.contains("เตียวหุย") and _menu_move(&"Skill").text == "ทวนพายุหมุน" and hud.goods["blade"].caption == "ลับคมทวน", "Names follow the general")
 	_check_skin("SerpentSpear", Vector3(1.5, 0.1, 0.0), 0.8, 16)
-	var stirred := hero.wind_phase
+	var stirred := hero.drape.phase
 	_press(&"combo")
 	var played: Array[StringName] = []
 	var trail := false
@@ -401,7 +427,7 @@ func _check_zhang_fei() -> void:
 		trail = trail or hero.trail.get_surface_count() > 0
 		await physics_frame
 	_check(played == Hero.COMBO and hero.action == &"" and trail, "Thrust, sweep and slam in one combo")
-	_check(hero.wind_phase > stirred, "Hair and hems stir")
+	_check(hero.drape.phase != stirred, "Hair and hems stir")
 	# The whirl reaches every side of him.
 	_press(&"skill")
 	var sides := {}
@@ -627,9 +653,9 @@ func _check_residents() -> void:
 	game.player.position = home
 	game.open_menu("หยุดเกม")
 	await _frames(2)
-	var breeze := guard.breeze
+	var breeze := guard.drape.phase
 	var pose := bones.get_bone_global_pose(feet[0])
 	await _frames(20)
-	_check(guard.breeze == breeze and bones.get_bone_global_pose(feet[0]) == pose, "Residents and their cloth freeze in the menu")
+	_check(guard.drape.phase == breeze and bones.get_bone_global_pose(feet[0]) == pose, "Residents and their cloth freeze in the menu")
 	game.open_menu("")
 	await _frames(2)

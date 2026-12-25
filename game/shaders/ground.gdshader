@@ -6,6 +6,8 @@ uniform sampler2DArray surfaces : source_color, filter_linear_mipmap_anisotropic
 uniform sampler2DArray relief : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool paved = true;
 uniform float trampled = 0.0;
+// Thin soil in the mountains: straw instead of meadow.
+uniform float barren = 0.0;
 // Whether the road runs on past the north and the south gate.
 uniform vec2 roads = vec2(0.0);
 varying vec3 spot;
@@ -32,6 +34,7 @@ void fragment() {
 	float wild = smoothstep(0.0, 9.0, max(abs(p.x) - 16.0, away - 12.0));
 	grass *= mix(vec3(1.0), mix(vec3(0.8, 0.86, 0.78), vec3(1.14, 1.04, 0.82), smoothstep(0.25, 0.75, broad + (rough.g - 0.5) * 0.5)), wild);
 	grass = mix(grass, vec3(0.25, 0.36, 0.15) * turf, 0.75 * smoothstep(0.1, 0.8, COLOR.g + (rough.r - 0.5) * 0.5));
+	grass = mix(grass, mix(vec3(0.56, 0.47, 0.31), vec3(0.5, 0.5, 0.3), broad) * turf, 0.8 * barren);
 	vec3 soil = texture(surfaces, vec3(p * 0.55, 9.0)).rgb;
 	vec3 earth = mix(vec3(0.8, 0.63, 0.41), vec3(0.88, 0.73, 0.5), broad) * soil;
 	earth *= mix(vec3(1.0), mix(vec3(0.86, 0.88, 0.94), vec3(0.62, 0.62, 0.7), smoothstep(0.35, 0.62, rough.b)), trampled);

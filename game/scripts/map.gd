@@ -25,7 +25,7 @@ func _draw() -> void:
 	var unit := (radius - 6) / 17.5
 	draw_circle(center, radius, INK, true, -1, true)
 	draw_circle(center, radius - 3, GOLD, false, 1.6, true)
-	draw_circle(center, radius - 6, [Color("61855b"), Color("9b8647"), Color("7d5a4a")][area], true, -1, true)
+	draw_circle(center, radius - 6, [Color("61855b"), Color("9b8647"), Color("7d5a4a"), Color("6f6a66"), Color("7a5236")][area], true, -1, true)
 	draw_line(center - Vector2.UP * unit * 10, center + Vector2.UP * unit * 10, Color("e6c797"), 4 * unit)
 	if area == World.VILLAGE:
 		for home: Vector2 in [Vector2(-6.34, -2.28), Vector2(-9.18, 5.68), Vector2(9.44, -5.65)]:
@@ -39,7 +39,7 @@ func _draw() -> void:
 	elif area == World.FIELD:
 		draw_circle(center + Vector2(World.CART.x, World.CART.z) * unit, 4.6, Color("483679"))
 	else:
-		for fire: Vector3 in World.FIRES:
+		for fire: Vector3 in {World.CAMP: World.FIRES, World.PASS: World.TORCHES, World.RIVER: World.BRAZIERS}[area]:
 			draw_circle(center + Vector2(fire.x, fire.z) * unit, 2.6, Color("ffb04a"))
 	for way: int in World.ROADS[area]:
 		var gate := center + Vector2.DOWN * World.GATE_Z * way * unit
