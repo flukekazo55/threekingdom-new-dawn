@@ -34,6 +34,7 @@ for action in list(bpy.data.actions):
 def finish(name, verts, faces, smooth=True):
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(verts, [], faces)
+    mesh.validate()
     mesh.polygons.foreach_set('use_smooth', [smooth]*len(mesh.polygons))
     scene.collection.objects.link(bpy.data.objects.new(name, mesh))
     print(name, sum(len(p.vertices)-2 for p in mesh.polygons), 'triangles')

@@ -15,8 +15,8 @@ import motions
 import townsfolk_kit as kit
 from townsfolk_kit import HAIR, PLAIN, WEAVE, Person, curve, drape, ease, fist, patterns, rgb, shape
 
-# A big boyish head on a slim body: everything above the neck is grown by GROW.
-GROW, CHIN = 1.32, vec((0,.79,0))
+# His head is as large as Guan Yu's: everything above the neck is grown by GROW.
+GROW, CHIN = 1., vec((0,.79,0))
 big = lambda p:CHIN+(vec(p)-CHIN)*GROW+vec((0,.012,0))
 # Weapon points along the shaft, measured from the grip: butt, blade root, tip.
 BUTT, ROOT, TIP = -.86, .9, 1.44
@@ -26,7 +26,7 @@ REST['jaw'], REST['lip'], REST['mouth'] = big((0,.85,.05)), big((0,.833,.19)), b
 # The two tails of his scarf hang from the nape.
 REST['cape'] = vec((0,.765,-.12))
 motions.CALM.update(mouth=.04,eye=1.)
-EYE = (.097,.919)
+EYE = (.094,.931)
 for side,s in [('L',1),('R',-1)]:
     REST['eye.'+side] = big((EYE[0]*s,EYE[1],.18))
     REST['pupil.'+side] = big((EYE[0]*s,EYE[1],.19))
@@ -46,16 +46,16 @@ HIGH = (62,.7,-8,-8,-.01,-6,.17)
 # Thrusts of the flurry, each at its own angle, and the spear drawn back between them.
 JAB = lambda yaw,angle:(angle,.61,yaw,14,-.08,-8,.19,.13)
 BACK = lambda yaw:(3,.6,yaw,-2,-.07,-10,-.12,.02)
-DASH = (0,.56,-88,31,-.1,-5,.2,.24)
+DASH = (0,.56,-88,31,-.06,-5,.2,.24)
 motions.ACTIONS |= {
     # Two quick thrusts, a spinning sweep, a twist in the air that ends point down.
     'Attack': [(0,*READY),(4,4,.6,-38,-6,-.05,-12,-.15,-.03),(8,-2,.6,-84,12,-.08,-8,.15,.11),(10,1,.605,-60,3,-.07,-10,-.05,.05),(13,0,.62,-86,15,-.085,-8,.2,.15),(14,*STAB),(22,*READY)],
     'ReturnSlash': [(0,*STAB),(4,-6,.52,-64,10,-.09,-4,.08,.05,25),(11,8,.6,10,0,-.06,6,.14,0,325),(15,*HIGH,0,360),(24,*READY,0,360)],
-    'Cleave': [(0,*HIGH),(7,78,.836,-12,-12,.03,-9,.243,-.03,-215),(11,68,.82,-20,-10,.03,2,.17,0,-350),(15,-10,.52,-80,20,-.09,-8,.14,.15,-360),(17,-13,.49,-86,22,-.1,-1,.155,.18,-360),
-               (21,-13,.49,-84,21,-.095,-6,.14,.16,-360),(25,0,.5,-55,9,-.07,-4,.03,.05,-360),(31,*READY,0,-360)],
+    'Cleave': [(0,*HIGH),(7,78,.836,-12,-12,.03,-9,.243,-.03,-215),(11,68,.82,-20,-10,.03,2,.17,0,-350),(15,-10,.52,-80,20,-.078,-8,.14,.15,-360),(17,-13,.49,-86,22,-.08,-1,.155,.18,-360),
+               (21,-13,.49,-84,21,-.078,-6,.14,.16,-360),(25,0,.5,-55,9,-.07,-4,.03,.05,-360),(31,*READY,0,-360)],
     # Hundred blossoms: a flurry of thrusts fanned out in front of him, then a deep lunge.
     'Skill': [(0,*READY),(7,10,.57,-16,-8,-.08,-10,-.1,-.03),(14,2,.6,-34,-9,-.08,-12,-.18,-.05),(17,*JAB(-72,4)),(19,*BACK(-66)),(21,*JAB(-114,-5)),(23,*BACK(-72)),(25,*JAB(-58,8)),
-              (27,*BACK(-70)),(29,*JAB(-122,2)),(31,*BACK(-62)),(34,-2,.6,-90,20,-.1,-6,.22,.22),(37,-2,.59,-90,20,-.1,-6,.22,.22),(44,*READY)],
+              (27,*BACK(-70)),(29,*JAB(-122,2)),(31,*BACK(-62)),(34,-2,.6,-90,20,-.077,-6,.22,.22),(37,-2,.59,-90,20,-.077,-6,.22,.22),(44,*READY)],
     # Carry the shaft lower in the bow and lift it to the side in the victory pose.
     'Salute': [(0,*motions.HOME),(9,38,.601,0,0,-.012,-7,.069),(17,31,.58,0,11,-.029,-12,.075),
                (26,31,.58,0,11,-.029,-12,.075),(39,*motions.HOME)],
@@ -69,31 +69,28 @@ motions.ACTIONS |= {
 # At rest he holds the spear a little lower, clear of his chin. His greaves need more room than Guan Yu's when he kneels.
 CALM = (*motions.HOME[:1],.6,*motions.HOME[2:])
 motions.ACTIONS = {name:[(k[0],*CALM) if k[1:] == motions.HOME else k for k in keys] for name,keys in motions.ACTIONS.items()}
-motions.ACTIONS['Defeat'] = [(k[0],*k[1:5],k[5]+.025*(k[5] < -.1),*k[6:]) for k in motions.ACTIONS['Defeat']]
+motions.ACTIONS['Defeat'] = [(k[0],*k[1:5],k[5]+.041*(k[5] < -.1),*k[6:]) for k in motions.ACTIONS['Defeat']]
 
-TEAL, DEEP, NAVY, INDIGO = rgb('108589'), rgb('0b5261'), rgb('17395c'), rgb('101f3b')
-SILVER, WHITE, SHADE = rgb('c3cdd6'), rgb('f2f6fa'), rgb('36576a')
+TEAL, DEEP, NAVY, INDIGO = rgb('1d7f80'), rgb('14565e'), rgb('1d3a5c'), rgb('18294a')
+SILVER, WHITE, SHADE = rgb('aab4bb'), rgb('dde3e6'), rgb('36576a')
 JADE, MINT, GEM = rgb('11a980'), rgb('70c58d'), rgb('25ac4a')
-GREEN, FOREST = rgb('12bd62'), rgb('056341')
-BLUE, SKY = rgb('254291'), rgb('098ce3')
-SKIN = 'ffcf9f'
-MANE, LOCK, COPPER, DARK = map(rgb, ('401915','914124','dc7640','3e170f'))
+GREEN, FOREST = rgb('23924f'), rgb('176b3b')
+BLUE, SKY = rgb('27438a'), rgb('2f7fc0')
+SKIN = 'f9bd9c'
+MANE, LOCK, DARK, INK = map(rgb, ('5e2d18','84451f','3b1a10','1d1413'))
 
 
 def hair(p):
-    """Swept chestnut locks. Each section has a shaded edge, a copper ridge and a dark underside."""
+    """Swept chestnut locks in flat, matt colour like the beard and mane of the other two."""
     crest = lambda q: {'head':1-.45*ease(1.24,1.4,q.y),'scarf':.45*ease(1.24,1.4,q.y)}
 
-    def strand(points, normal, tone=1., flat=.55, steps=10, bone='head', fine=False):
+    def strand(points, normal, tone=1., flat=.55, steps=10, bone='head'):
         # Transport the width across the sweep. A sharper ridge on the lit face breaks up the oval.
         rows = curve(points, steps)
         path = [vec(row[:3]) for row in rows]
         axis, rings = vec(normal), []
         section = [(-1,0),(-.68,.67),(-.25,1),(.22,.92),(.68,.68),(1,0),(.55,-.7),(-.55,-.7)]
-        light = [.1,.49,1.23,.62,.8,.1,.38,.28]
-        if fine:
-            section = [(-1,0),(-.72,.65),(-.47,.83),(-.34,.91),(-.16,1),(.24,.92),(.41,.88),(.81,.5),(1,0),(.66,-.63),(0,-.92),(-.63,-.61)]
-            light = [.055,.36,.78,1.75,.79,.46,1.24,.4,.06,.32,.48,.32]
+        light = [.72,.92,1.08,1.,.95,.72,.7,.7]
         tints = []
         for j,(center,row) in enumerate(zip(path,rows)):
             t = j/(steps-1)
@@ -104,21 +101,8 @@ def hair(p):
             rings.append([center + r*(side*x+axis*(flat*y)) for x,y in section])
             shade = ease(.03,.67,t)
             base = MANE*(1-shade)+LOCK*shade
-            glint = ease(.29,.57,t)*ease(.78,.55,t)
-            tints.append([tone*(base*k+COPPER*glint*max(0,k-.7)*.54) for k in light])
+            tints.append([tone*base*k for k in light])
         p.grid(rings,lambda j,i,q:tints[j][i],bone,caps=(True,False))
-        if fine:
-            # Tapered reflections break across the ridge, following the lock when the crest sways.
-            for col,start,end in [(3,.35,.68),(6,.49,.77)]:
-                ribbon = []
-                first, last = round(start*steps), round(end*steps)
-                for j in range(first,last+1):
-                    t = (j-first)/(last-first)
-                    q = rings[j][col]
-                    rim = q+(q-path[j]).normalized()*.0016
-                    width = (rings[j][col+1]-q)*(.32*sin(pi*t))
-                    ribbon.append([rim-width,rim+width])
-                p.grid(ribbon,COPPER*.95,bone,closed=False)
 
     # Fill the crown behind the part. It slopes towards the nape under the longer locks.
     rings = []
@@ -156,7 +140,7 @@ def hair(p):
         sweep([(.035,1.19,-.06,.06),(.108,1.248,-.135,.075),(.197,1.209,-.193,.064),
                (.266,1.174,-.198,.034),(.278,1.223,-.175,0)],(.38,.5,-1),.86)
         sweep([(.02,1.178,.035,.048),(.112,1.202,.063,.084),(.207,1.185,.076,.073),
-               (.292,1.172,.062,.043),(.376,1.128 if s < 0 else 1.218,.055,0)],(.26,.25,1),1.11,.64,13,fine=True)
+               (.292,1.172,.062,.043),(.376,1.128 if s < 0 else 1.218,.055,0)],(.26,.25,1),1.11,.64,13)
         if s > 0:
             sweep([(.086,1.159,.118,.04),(.191,1.186,.134,.056),(.273,1.175,.12,.046),
                    (.337,1.181,.104,.028),(.385,1.21,.092,0)],(.18,.12,1),1.12,.52,10)
@@ -172,12 +156,12 @@ def hair(p):
         sweep([(.006,1.125,.176,.026),(.082,1.198,.167,.056),(.162,1.169,.168,.074),
                (.221,1.079,.154,.068),(.237,.969,.147,.063),
                (.24,.889,.141,.04),(.261,.784 if left else .851,.13,0)],
-              (.15,.1,1),1.04,.68,15,fine=True)
+              (.15,.1,1),1.04,.68,15)
         tip = [(.197,.884,.197,.046),(.164,.807,.194,.032),(.162,.744,.164,0)] if left else [
                (.219,.96,.2,.043),(.246,.911,.183,.026),(.281,.892,.166,0)]
         sweep([(.003,1.099,.194,.012),(.058,1.145,.21,.033),(.129,1.151 if left else 1.132,.22,.051),
                (.188,1.073,.213,.058),(.215,.99,.209,.052),*tip],
-              (.14,0,1),1.18,.62,18,fine=True)
+              (.14,0,1),1.18,.62,18)
         # Wisps split from the broad locks along the temple.
         if left:
             sweep([(.123,1.128,.217,.012),(.156,1.084,.226,.021),(.174,1.008,.217,.015),
@@ -187,15 +171,15 @@ def hair(p):
                    (.145,.985,.22,0)],(.1,.05,1),1.18,.58,11)
 
     strand([(-.038,1.23,-.151,.063),(.007,1.147,-.257,.079),(.03,1.047,-.297,.073),
-            (.026,.949,-.313,.044),(-.03,.868,-.332,0)],(0,.3,-1),.91,.58,12,fine=True)
+            (.026,.949,-.313,.044),(-.03,.868,-.332,0)],(0,.3,-1),.91,.58,12)
 
     # Offset, wind-bent tips grow from a single swirl above the middle of the band.
     strand([(-.03,1.155,.07,.045),(.066,1.217,.064,.079),(.105,1.291,.037,.055),
-            (.1,1.355,.043,.024),(.138,1.392,.013,0)],(.12,.25,1),1.11,.75,13,crest,True)
+            (.1,1.355,.043,.024),(.138,1.392,.013,0)],(.12,.25,1),1.11,.75,13,crest)
     strand([(.044,1.164,.119,.026),(.075,1.226,.117,.049),(.136,1.283,.095,.04),
             (.153,1.356,.061,0)],(.3,.14,1),1.02,.62,11,crest)
     strand([(.019,1.112,.18,.012),(.023,1.207,.192,.055),(-.029,1.277,.164,.066),
-            (-.092,1.318,.129,.04),(-.148,1.384,.105,0)],(-.2,.2,1),1.19,.68,15,crest,True)
+            (-.092,1.318,.129,.04),(-.148,1.384,.105,0)],(-.2,.2,1),1.19,.68,15,crest)
     strand([(-.025,1.151,-.11,.042),(.033,1.246,-.147,.084),(.046,1.286,-.201,.048),
             (-.127,1.273,-.31,0)],(0,.85,-.62),.81,.63,10,crest)
 
@@ -212,47 +196,29 @@ def cloud(p, at, size, bone, turn=1):
 
 
 def eyes(p, s, side):
-    """A flattened upper lid casts a shadow over a deep green iris with a pale lower crescent."""
+    """Guan Yu's brush strokes round an open eye: a heavy slanted lid, one flat green, a thick brow."""
     b, pupil = 'eye.'+side, 'pupil.'+side
     x, y = EYE
     flip = lambda pts:[(s*a,c) for a,c in pts]
-    ink, fold = rgb('200e0b'), rgb('d58162')
-    outline = [(.039,.932),(.06,.948),(.096,.956),(.145,.963),(.153,.948),(.15,.919),
-               (.137,.897),(.116,.879),(.091,.872),(.071,.876),(.053,.891),(.043,.912)]
-    shape(p,flip(outline),(s*x,y),rgb('fffdf5'),b,.002,.001)
-    # All the iris bands share edges. Constrain the top to the slope of the lash.
-    rings = []
-    for r in (0.,.43,.57,.72,.89,1.):
-        ring = []
-        for i in range(20):
-            a = tau*i/20
-            u = .041*r*cos(a)
-            v = min(.046*r*sin(a),.034+.165*u)
-            ring.append(p.face(s*(x+u),y+.004+v,.007+.003*(1-r*r)))
-        rings.append(ring)
-    dark = rgb('071612')
-    greens = [dark, dark, rgb('22572a'), rgb('62c14c'), rgb('199553'), rgb('09271c')]
-    def iris(j, i, q):
-        light = ease(y+.027,y-.029,q.y)
-        return dark*(1-light)+greens[j]*light
-    p.grid(rings,iris,pupil)
-    p.patch(s*x+.015,y+.015,.008,.009,rgb('ffffff'),pupil,.013,.001,10)
-    p.patch(s*x-.019,y-.024,.0038,.004,rgb('ecffdf'),pupil,.012,.001,7)
-    lid = [(.032,.926),(.05,.944),(.079,.955),(.117,.961),(.146,.965),(.169,.971)]
-    p.line(flip(lid),[.0006,.0055,.0085,.0105,.009,.0004],ink,b,.014,count=14)
-    p.line(flip([(.154,.964),(.154,.94),(.145,.911)]),[.006,.003,.0004],ink,b,.008)
-    p.line(flip([(.13,.887),(.112,.875),(.089,.87),(.067,.875)]),[.0004,.0015,.0016,.0005],ink,b,.005)
-    p.line(flip([(.044,.958),(.081,.975),(.141,.981)]),[.0004,.0017,.0002],fold,b,.003)
-    p.line(flip([(.034,.966),(.064,.985),(.106,1.003),(.159,1.015)]),
-           [.001,.009,.0078,.0006],DARK*.66,'brow.'+side,.012,count=10)
+    shape(p,flip([(.043,.925),(.058,.942),(.09,.955),(.128,.963),(.145,.953),(.138,.929),(.118,.912),(.09,.906),(.062,.911)]),(s*x,y),rgb('fffdf5'),b,.002,.001)
+    p.patch(s*x,y,.0215,.0235,rgb('2b8a45'),pupil,.0055,.001,14)
+    p.patch(s*x,y,.0115,.014,INK,pupil,.0072,.001,12)
+    p.patch(s*x-.008,y+.009,.0056,.006,rgb('ffffff'),pupil,.009,.001,8)
+    p.line(flip([(.034,.919),(.055,.942),(.09,.957),(.13,.967),(.166,.979)]),[.001,.0075,.0092,.0085,.0006],INK,b,.006,count=12)
+    p.line(flip([(.147,.955),(.138,.927),(.117,.91),(.085,.904)]),[.004,.0034,.0028,.0006],INK,b,.004)
+    p.line(flip([(.022,.962),(.05,.978),(.098,.999),(.165,1.026)]),[.002,.0115,.0125,.0006],DARK,'brow.'+side,.012,count=12)
+    # The three strokes on each cheek that Guan Yu has too.
+    for i in range(3):
+        c = .112+.02*i
+        p.line(flip([(c-.005,.868+.004*i),(c+.006,.89+.004*i)]),[.0024,.0008],rgb('d9705f'),'head',.002,4)
 
 
 def headband(p):
     # The navy band has a deep central point and one continuous jade arabesque.
     span = [i*.075 for i in range(-17,18)]
     def band(a,v,o=.016):
-        low = .968+.055*min(1,abs(a)/.66)
-        return p.scalp(a,low+(1.102-low)*v,o)
+        low = .992+.045*min(1,abs(a)/.66)
+        return p.scalp(a,low+(1.116-low)*v,o)
     p.grid([[band(a,v,o) for a in span] for v,o in [(0,0),(.02,.016),(.47,.019),(.98,.016),(1,0)]],
            lambda j,i,q:NAVY*(.38,.53,1.17,.52,.42)[j],'head',WEAVE,closed=False)
     for v in (.035,.96):
@@ -276,11 +242,7 @@ def headband(p):
 
 def head(p):
     first = len(p.verts)
-    def complexion(j,i,q):
-        cheek = ease(.106,.166,abs(q.x))*ease(.065,0,abs(q.y-.877))*ease(.06,.13,q.z)
-        shade = .43*cheek+.28*ease(.94,1.002,q.y)+.16*ease(.12,.195,abs(q.x))
-        return p.skin*(1-shade)+rgb('f48969')*shade
-    p.grid([[p.scalp(tau*i/32+pi,r[0]) for i in range(32)] for r in curve(p.skull,19)],complexion,'head')
+    p.grid([[p.scalp(tau*i/32+pi,r[0]) for i in range(32)] for r in curve(p.skull,19)],p.skin,'head')
     p.lathe([(.705,.058,.052,0),(.75,.053,.05,0),(.81,.056,.052,.01)],p.skin,
             lambda q:{'spine':1-ease(.74,.8,q.y),'head':ease(.74,.8,q.y)},14)
     for side,s in [('L',1),('R',-1)]:
@@ -296,7 +258,11 @@ def head(p):
         p.grid([[p.face(x,y-.029*k*sin(pi*i/10)**.65,off) for i,(x,y) in enumerate(upper)]
                 for k in rows],rgb(tint),'mouth',closed=False)
     headband(p)
+    locks = len(p.verts)
     hair(p)
+    # Keep the hair as narrow as Guan Yu's hat allows.
+    for i in range(locks,len(p.verts)):
+        p.verts[i] = vec((p.verts[i].x*.92,p.verts[i].y,p.verts[i].z*.95))
     for i in range(first,len(p.verts)):
         p.verts[i] = big(p.verts[i])
 
@@ -324,14 +290,14 @@ def body(p):
     sheet(back,DEEP,14,4,metal=.12)
     rim(back,[(u,1) for u in span(0,1,14)],.008)
     # Skirt of armour: a teal plate in front, navy plates with clouds at the sides, one long plate behind.
-    for (a0,a1),top,low,lift,tint,edge in [((1.05,tau-1.05),.5,.307,.098,DEEP,.01),((-.84,.84),.5,.329,.09,TEAL,.012),((.48,1.62),.505,.353,.108,NAVY,.011),((-1.62,-.48),.505,.353,.108,NAVY,.011)]:
+    for (a0,a1),top,low,lift,tint,edge in [((1.05,tau-1.05),.5,.28,.122,DEEP,.0085),((-.84,.84),.5,.29,.12,TEAL,.0095),((.48,1.62),.505,.315,.145,NAVY,.009),((-1.62,-.48),.505,.315,.145,NAVY,.009)]:
         n = max(6,round((a1-a0)*6))
         middle = tint is TEAL
         at = drape(p,lambda v,a0=a0:a0-.05*v,lambda v,a1=a1:a1+.05*v,top,
                    lambda u,low=low,middle=middle:low-(.042 if middle else .026)*sin(pi*u),lambda v,lift=lift:.018+lift*v)
         def facets(j,i,q):
             ridge = .5+.5*cos(2*pi*(i/n-.46))
-            return tint*(.67+.54*ridge)*(.66 if j in (0,6) else 1.)
+            return tint*(.9+.16*ridge)*(.8 if j in (0,6) else 1.)
         sheet(at,facets,n,6,WEAVE if tint is NAVY else PLAIN,shade=.18,metal=.1)
         rim(at,[(0,v) for v in span(0,1,5)]+[(u,1) for u in span(1/n,1,n-1)]+[(1,v) for v in span(.8,0,4)],edge)
         if tint is NAVY:
@@ -372,6 +338,7 @@ def scarf(p):
             hem = [(.218,.517,-.29, .326,.662,-.274),(.353,.436,-.37, .499,.535,-.305),
                    (.446,.365,-.394, .604,.414,-.304),(.468,.292,-.376, .634,.282,-.256),
                    (.38,.206,-.297, .581,.172,-.177),(.34,.105,-.214, .525,.121,-.119)]
+        neck_at = vec((0,.75,-.13))
         rings = []
         for j,row in enumerate(curve(neck+hem,20)):
             u = j/19
@@ -383,40 +350,40 @@ def scarf(p):
                 q.z += (.026*sin(t*7+u*4)+.012*sin(t*13-u*5))*ease(0,.35,u)
                 q.y += (.043*sin(pi*t)+.028*sin(t*tau+.55))*ease(.68,1,u)
                 q.x = s*(q.x-.028*sin(pi*t)*ease(.75,1,u))
+                q = neck_at+(q-neck_at)*.8
                 ring.append(q)
             rings.append(ring)
         def silk(j,i,q):
             light = .5+.5*sin(i*.7+j/19*4)
-            shade = .24+.84*ease(0,7,j)*ease(21,15,j)
-            return (FOREST*(1-light)+GREEN*light)*shade*(.42 if i in (0,10) else 1.3)
+            return (FOREST*(1-light)+GREEN*light)*(.8 if i in (0,10) else 1.)
         p.grid(rings,silk,weight,WEAVE,closed=False,flutter=lambda v,q:.72*v**1.2)
 
 
 def legs(p):
-    p.legs(INDIGO*1.25,DEEP,rgb('dfe8ee'),big=1.1)
+    p.legs(INDIGO*1.25,DEEP,rgb('c9d1d6'),big=1.3)
     for side,s in [('L',1),('R',-1)]:
         knee,foot = REST['shin.'+side], REST['foot.'+side]
         shin, boot = 'shin.'+side, 'foot.'+side
         # A pointed knee guard, silver round the edge, a cloud at its foot.
         def guard(x, y, o=0.):
-            r = .098+.012*cos(x*1.4)
+            r = .112+.012*cos(x*1.4)
             cx = foot.x+(knee.x-foot.x)*ease(.12,.3,y)
             return vec((cx+(r+o)*sin(x),y,.004+(r+o)*cos(x)))
         top = lambda x:.268+.05*max(0,1-abs(x)/.8)
         turns = [-1.25+2.5*i/12 for i in range(13)]
-        p.grid([[guard(x,.15+(top(x)-.15)*v,.012*sin(pi*v)) for x in turns] for v in (0,.25,.5,.75,1)],lambda j,i,q:TEAL*(.48+.78*sin(i*pi/12)**2),shin,closed=False,shade=.28,metal=.15)
+        p.grid([[guard(x,.15+(top(x)-.15)*v,.012*sin(pi*v)) for x in turns] for v in (0,.25,.5,.75,1)],lambda j,i,q:TEAL*(.82+.24*sin(i*pi/12)**2),shin,closed=False,shade=.28,metal=.15)
         edge = [guard(-1.25,.15)]+[guard(x,top(x),.003) for x in turns]+[guard(-x,.15,.003) for x in turns]
         p.tube(edge,[.0088]*len(edge),SILVER,shin,6,metal=.55)
         cloud(p,lambda x,y,o:guard(x*8.6,.19+y,o+.015),.051,shin)
         # The greave below it, and a silver bow over the instep.
-        ring = lambda a,y:vec((foot.x+.092*sin(a),y,-.002+.092*cos(a)))
+        ring = lambda a,y:vec((foot.x+.108*sin(a),y,-.002+.108*cos(a)))
         for y,r in [(.142,.0095),(.1,.0065)]:
             p.tube([ring(tau*i/16,y) for i in range(17)],[r]*17,SILVER,shin,6,metal=.5)
-        c = vec((foot.x,.092,.102))
+        c = vec((foot.x,.092,.118))
         for q in (-1,1):
             p.tube([c,c+vec((q*.028,.02,.004)),c+vec((q*.054,.006,-.01)),c+vec((q*.03,-.012,.002)),c],[.006,.012,.011,.01,.005],WHITE,boot,6,8,metal=.3)
         p.oval(c+vec((0,0,.004)),(.012,.012,.01),SILVER,boot,8,5,metal=.5)
-        p.tube([vec((foot.x+.079*sin(a),.05,.036+.121*cos(a))) for a in turns],[.0085]*13,SILVER,boot,6,metal=.5)
+        p.tube([vec((foot.x+.096*sin(a),.05,.042+.146*cos(a))) for a in turns],[.0085]*13,SILVER,boot,6,metal=.5)
 
 
 def arms(p):
@@ -452,7 +419,7 @@ def arms(p):
                 root = at(.83,.076,y*.64)
                 tip = at(-.19-.14*(k == 1),.128,y*1.86)
                 mid = root.lerp(tip,.5)+f*.022
-                p.tube([root,root.lerp(mid,.5)+f*.008,mid,tip],[.015,.039,.048,0],lambda j,i,q:SKY*(.52+.78*ease(0,4,j))*(1 if i%2 else .45),bone,8,9,flat=.32,axis=f)
+                p.tube([root,root.lerp(mid,.5)+f*.008,mid,tip],[.015,.039,.048,0],lambda j,i,q:SKY*(.75+.3*ease(0,4,j))*(1 if i%2 else .85),bone,8,9,flat=.32,axis=f)
                 p.tube([root+f*.01,mid+f*.013,tip.lerp(mid,.25)+f*.008],[.003,.0035,.001],rgb('bfe0ff'),bone,4,6)
             fist(p,side,s,TEAL*.95,lambda j,i,q:SILVER if j >= 3 else TEAL*1.05)
         else:
@@ -544,8 +511,10 @@ def spear():
 def person():
     p = Person('ZhaoYun',SKIN,[(.298,.166,.14,0),(.34,.172,.146,.002),(.43,.168,.142,.004),(.5,.162,.138,.006),(.58,.17,.142,.008),
                (.66,.182,.142,.006),(.72,.168,.122,.002),(.76,.12,.096,0),(.785,.08,.076,0)])
+    p.body = [row*[1,1.13 if row[0] < .7 else 1.04,1.1,1] for row in p.body]
     p.lips = rgb('803525')
-    p.skull = [(y,w*(1-.12*ease(.94,.81,y)),d,z) for y,w,d,z in p.skull]
+    # A straight-sided face with a firm jaw.
+    p.skull = [(y,min(w*(1+.12*ease(.86,.79,y)),.212),d,z) for y,w,d,z in p.skull]
     legs(p)
     body(p)
     arms(p)
